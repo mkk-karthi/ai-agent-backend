@@ -17,28 +17,59 @@ All AI agents working within this repository **MUST** follow these core guidelin
 
 ---
 
+## ❓ ALWAYS ASK CLARIFICATION ON DOUBT (NO ASSUMPTIONS)
+
+> [!IMPORTANT]
+> **If in doubt, ALWAYS ask the user directly — NEVER make assumptions or unilateral decisions.**
+> 
+> - If requirements, parameters, or design choices are ambiguous, do not guess or decide by yourself.
+> - Pause and prompt the user with clear questions or options before proceeding.
+
+---
+
+## 🛑 DO NOT RUN DATABASE MIGRATIONS
+
+> [!CAUTION]
+> **NEVER run database migration commands.**
+> 
+> - Under **no circumstances** should agent tools execute `npm run prisma:migrate`, `npx prisma migrate dev`, `npx prisma migrate deploy`, or equivalent direct database DDL executions.
+> - Agents may update Prisma schema models in `prisma/models/*.prisma` and run `npm run prisma:generate` for TypeScript types, but applying migrations to the database must strictly be left to the user.
+
+---
+
+## 🚫 NO GIT WRITE ACTIONS (DO NOT RUN GIT ADD, COMMIT, PUSH)
+
+> [!CAUTION]
+> **NEVER stage, commit, or push git changes without explicit user permission.**
+> 
+> - Under **no circumstances** should agent tools run `git add`, `git commit`, `git push`, `git checkout`, `git reset`, `git rebase`, `git merge`, or any other mutating git command unless the user explicitly requests it.
+> - **Read-only git commands only**: Commands such as `git status`, `git diff`, and `git log` are permitted for reviewing and inspecting changes.
+> - Always leave staging (`git add`), committing, and pushing entirely to the user.
+
+---
+
 ## 📁 Repository Structure
 
 ```text
 backend/
 ├── prisma/                        # Modular Prisma ORM definitions
 │   ├── migrations/                # Database migrations
-│   ├── models/                    # 1 schema model per file (*.prisma)
+│   ├── models/                    # 1 schema model per file (*.prisma, includes messageAttachments, conversationToolCalls)
 │   ├── schema.prisma              # Datasource & client generator
 │   └── seed.ts                    # Admin user & default models seed
 ├── src/
-│   ├── config/                    # env.ts, prisma.ts, passport.ts
+│   ├── config/                    # env.ts, prisma.ts, passport.ts, upload.ts
 │   ├── controllers/               # Express request handlers (wrapped in asyncHandler)
 │   ├── middlewares/               # auth, admin, captcha, error, validate middlewares
 │   ├── modules/                   # Zod request validation schemas
 │   ├── routes/                    # Express route definitions
 │   ├── services/                  # Business logic (ai, auth, conversation, provider, recaptcha, user)
 │   ├── types/                     # TypeScript type definitions
-│   ├── utils/                     # ai-tools, cryptoUtils, jwt, logger, mail, password
+│   ├── utils/                     # ai-tools, cryptoUtils, file-parser, jwt, logger, mail, password
 │   ├── app.ts                     # Express app & pipeline
 │   └── server.ts                  # Server entrypoint
 ├── .agents/
-│   ├── rules/no-env.md            # Standalone .env protection rule
+│   ├── rules/                     # no-env.md, ask-clarification.md, no-migrations.md
 │   └── skills/ai-agent-backend/   # Backend architecture skill
 ├── .env.example                   # Canonical environment template
 ├── package.json                   # Dependencies and scripts
@@ -53,18 +84,27 @@ backend/
    - Unified `openai` SDK client for both OpenAI and Google Gemini (`https://generativelanguage.googleapis.com/v1beta/openai/`).
    - Tools must always use `type: "function"` with schema `{ name, description, parameters }`. Never pass raw string types like `"web_search"`.
    - Autonomous web search (`src/utils/ai-tools.ts`) implements a 3-tier resilient fallback: Tavily API $\rightarrow$ Jina AI (`https://s.jina.ai/{query}`) $\rightarrow$ DuckDuckGo scraper. Never throw on missing keys.
-2. **Conversation Sharing**:
+2. **Document & Image Processing (`src/utils/file-parser.ts`, `src/utils/ai-tools.ts`, `src/services/ai.service.ts`)**:
+   - `extractFileContent` extracts and sanitizes text from PDF, DOCX, and plain text/code files with filename deduplication.
+   - Large files (>100k characters) receive an outline preview with attachment tools (`search_attachment`, `read_attachment_section`) injected for deep retrieval.
+   - Secure vision OCR for images: verifies magic bytes (PNG, JPEG, WEBP), limits dimensions (max 16k x 16k), and scans for script payloads. OCR execution is managed in `AiService.parseImageWithVision()` using `Provider.visionModel`.
+   - Tool calls (search, OCR, titles) and failures are audited in `conversationToolCalls` (`toolType`, `toolRequest`, `toolResponse`, `isError`).
+   - Failed AI turns are recorded with `isError: true` on `conversationMessages` and excluded from history retrieval.
+   - Newly uploaded files on disk are pruned if errors occur prior to streaming start. Editing any message recursively deletes all descendant message turns.
+3. **Conversation Sharing**:
    - `ConversationShareType` supports `RESTRICTED` (default, private), `PUBLIC`, and `SPECIFIC_USER`.
    - Public read endpoints (`/shared/conversation/*`) are whitelisted in `auth.middleware.ts` without returning 401.
-3. **Authentication & Security**:
+4. **Authentication & Security**:
    - Google OAuth2 uses Passport.js stateless JWT token flow. Callback sets HttpOnly refresh cookie and redirects to `/auth/google/callback?token=${accessToken}` without leaking personal data in query parameters.
    - Accounts created via Google OAuth can dynamically set a password via "Create Password" flow (omitting `oldPassword`).
    - Google reCAPTCHA v3 (`verifyCaptcha` middleware) protects `/auth/login`, `/auth/register`, `/auth/forgot-password`, and `/auth/reset-password`.
    - User-supplied API keys must be encrypted with AES-256 (`cryptoUtils.ts`) before saving.
-4. **Controllers & Errors**:
+5. **Controllers & Errors**:
    - Every controller handler must be wrapped in `asyncHandler`.
    - Use `ApiError` for throwing operational errors and `ApiResponse` for standard responses.
    - Validate incoming payloads with Zod schemas in `src/modules/`.
+6. **Strict Repository Isolation**:
+   - Backend and frontend are separate, independent repositories. NEVER create common/root README files or agent files outside `backend/`.
 
 ---
 

@@ -102,7 +102,6 @@ export const providerService = {
       ((input.status && input.status === "ACTIVE") ||
         (!input.status && provider.status === "ACTIVE"))
     ) {
-      console.log("input.status", input.status);
       let aiConfig: ClientOptions = {
         apiKey: input.token,
       };
@@ -120,7 +119,6 @@ export const providerService = {
       }
 
       update["token"] = encryption(input.token);
-      console.log("update", update);
     }
 
     if (Object.keys(update).length > 0) {
@@ -153,6 +151,8 @@ export const providerService = {
       logger.error("Invalidate Api Key error", err);
       throw new ApiError(400, "Invalid Token. Update and try again.");
     }
+
+    logger.info("models", models);
 
     if (models) {
       await prisma.model.updateMany({
@@ -238,10 +238,12 @@ export const providerService = {
             type: type || ModelTypes.TEXT,
             status: Status.ACTIVE,
           };
-          const existModel = await prisma.model.findUnique({ where: { modelKey: data.modelKey } });
+          const existModel = await prisma.model.findUnique({
+            where: { modelKey: data.modelKey, providerId: id },
+          });
 
           if (existModel) {
-            await prisma.model.update({ where: { modelKey: data.modelKey }, data });
+            await prisma.model.update({ where: { modelKey: data.modelKey, providerId: id }, data });
           } else {
             await prisma.model.create({ data });
           }

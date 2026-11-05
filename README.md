@@ -26,9 +26,10 @@ It handles user accounts, chat conversations, live streaming responses, and comm
 ## ✨ Features at a Glance
 
 - ⚡ **Live Streaming Responses (SSE)**: Streams AI answers token-by-token directly to the user as they are generated.
+- 🕒 **Temporal & Geographic Grounding**: Anchors the AI to the user's real-time local date, time, and geographical location (via timezone & locale headers), eliminating date confusion and training cutoff hallucinations for current events.
 - 🌐 **Automatic Web Search**: When a question needs real-time internet info, the AI searches the web on the fly (using Tavily, Jina AI, or DuckDuckGo fallback—no paid key required to test).
 - 🤖 **Multiple AI Providers**: Seamlessly switches between OpenAI (GPT-4o) and Google Gemini (Gemini 2.5/2.0 Flash) models using a single unified interface.
-- 🌳 **Smart Chat Memory & Branching**: Saves conversation history, letting users edit earlier messages or retry answers without losing previous turns.
+- 🌳 **Smart Chat Memory & Branching**: Saves conversation history with tree branching; editing earlier messages cleans descendant turns without losing history. Conversation lists are dynamically sorted by their latest active message timestamp (`conversationMessages.createdAt`).
 - 🔗 **Chat Sharing Control**:
   - **Restricted (Default)**: Private to the conversation owner.
   - **Public**: Anyone with the link can view the conversation in read-only mode.
@@ -38,8 +39,18 @@ It handles user accounts, chat conversations, live streaming responses, and comm
   - Traditional email/password signup and verification.
   - Users who sign up with Google can optionally set a password anytime.
 - 🛡️ **Bot Protection (reCAPTCHA v3)**: Protects login, registration, and password reset endpoints from automated bots.
+- 📎 **Document & Vision OCR Processing**:
+  - Extracts text from PDF (`pdfjs-dist`), DOCX (`mammoth`), and plain text/code files with filename deduplication.
+  - Large file context optimization (>100k characters) with outline previews and dynamic tool querying (`search_attachment`, `read_attachment_section`).
+  - Secure vision OCR for images (PNG, JPEG, WEBP) with magic byte validation and dimension limits, without false-positive binary script blocks on standard user photos.
+  - Vision OCR is processed directly in `AiService` using the active provider's `visionModel` column.
+  - Automatic disk cleanup of newly uploaded files if an error occurs before streaming starts.
+- ⚠️ **Resilient Streaming Error Handling**: Automatically catches runtime streaming disruptions and logs them to conversation messages as `role: "ASSISTANT"` with `isError: true`, completely excluding them from future history context.
+- 🛠️ **Dedicated Tool Call Tracking**: Tool executions (request, response, error status) are audited in the dedicated `conversation_tool_calls` table instead of serialized message columns.
+- 🌳 **Smart Chat Memory & Tree Branching**: Saves conversation history; editing any earlier user prompt recursively cleans up descendant messages down the branch.
 - 🪙 **Token Usage Tracking**: Automatically counts and records prompt tokens and response tokens per message.
 - 🔒 **Encrypted API Keys**: Users can add their own OpenAI or Gemini API keys, which are safely encrypted with AES-256 in the database.
+
 
 ---
 
@@ -65,9 +76,11 @@ backend/
 ├── prisma/
 │   ├── models/                  # Separate schema file for each database table
 │   │   ├── apiTokens.prisma     # Encrypted user API keys
-│   │   ├── conversationMessages.prisma # Chat messages with tree history
+│   │   ├── conversationMessages.prisma # Chat messages with tree history & isError flag
 │   │   ├── conversationShare.prisma    # Sharing settings (Restricted, Public, Specific Users)
+│   │   ├── conversationToolCalls.prisma # Tool execution audit logs (request, response, error)
 │   │   ├── conversations.prisma # Chat sessions
+│   │   ├── messageAttachments.prisma   # Uploaded file attachments & extracted text
 │   │   ├── models.prisma        # Available AI models (GPT-4o, Gemini, etc.)
 │   │   ├── providers.prisma     # AI Providers (OpenAI, Gemini)
 │   │   ├── refreshToken.prisma  # JWT refresh tokens
@@ -78,13 +91,13 @@ backend/
 │   ├── seed.ts                  # Seeds initial admin user and default AI models
 │   └── conversationSeed.ts      # Seeds sample conversation data
 ├── src/
-│   ├── config/                  # Environment, Prisma client, and Passport OAuth setup
+│   ├── config/                  # Environment, Prisma client, Multer upload, and Passport OAuth setup
 │   ├── controllers/             # Request handlers for Auth, Conversations, Users, Providers
 │   ├── middlewares/             # Security, JWT auth, reCAPTCHA, and error handlers
 │   ├── modules/                 # Zod validation schemas
 │   ├── routes/                  # Express route definitions
 │   ├── services/                # Business logic (AI streaming, chat history, auth, user management)
-│   ├── utils/                   # Helpers (web search tool, JWT, mailer, encryption, password)
+│   ├── utils/                   # Helpers (file parser, geo/time grounding, web search tool, JWT, mailer, encryption, password)
 │   ├── app.ts                   # Express application setup
 │   └── server.ts                # Server startup script
 ├── tests/                       # Automated tests (Jest)
@@ -189,6 +202,16 @@ npm start
 - Users can click **Sign in with Google** to log in without a password.
 - If a Google user later wants to log in with an email and password, they can set one in their profile settings without having to provide an "old password".
 
+### 5. Document & Image Processing
+- **Text & Documents**: Extracts and sanitizes content from PDF, DOCX, and text/code files, deduplicating files by filename. Documents over 100k characters (~25k tokens) inject an outline preview, allowing the AI to inspect specific sections via attachment tools.
+- **Images & Vision OCR**: Validates magic bytes, enforces dimension boundaries, and scans for script payloads before running vision OCR in `AiService` using the provider's configured `visionModel`. Results are recorded with audit logging in `conversation_tool_calls`.
+- **Upload Safety & Cleanup**: Disk-stored uploads are automatically pruned on failure before streaming begins, while retaining valid files on streaming errors. Message editing on earlier turns recursively prunes descendant messages.
+
+### 6. Clean Service Architecture & Tool Audit
+- **Separation of Concerns**: `AiService` strictly handles AI calls, token streaming, and tool execution. All database persistence is managed by `conversationService` via direct method calls (`saveMessage`, `saveToolExecutions`, `logAIError`) without callbacks.
+- **Dedicated Tool Calls**: Requests and outputs are stored in `conversation_tool_calls`, linking directly to `TOOL` messages.
+- **Elimination of `ERROR` Role**: Failed turns are saved as `ASSISTANT` with `isError: true` and excluded from subsequent conversation history contexts.
+
 ---
 
 ## 📡 API Endpoints Summary
@@ -202,12 +225,14 @@ npm start
 | | `GET /auth/google/callback` | Google OAuth2 redirect callback |
 | | `POST /auth/forgot-password` | Send password reset email |
 | | `POST /auth/reset-password` | Reset password using email OTP |
-| **Conversations** | `POST /conversation/generate-stream-content` | Stream AI chat response |
+| **Conversations** | `POST /conversation/generate-stream-content` | Stream AI chat response (supports multipart file attachments) |
 | | `POST /conversation/retry-stream-content` | Retry or regenerate an AI response |
 | | `GET /conversation/list` | List user's conversations with pagination |
 | | `DELETE /conversation/:id` | Delete a conversation |
 | | `POST /conversation/share` | Update sharing settings (Restricted, Public, Specific Users) |
+| | `GET /conversation/attachment/:id` | Download or view attached file (supports Bearer header or `?token=` query) |
 | **Public Shared** | `GET /shared/conversation/:id` | Read a shared conversation (no login required for public chats) |
+| | `GET /shared/attachment/:id` | Download or view attachment for shared conversations |
 | **User Profile** | `GET /user/:id` | Get user profile |
 | | `PUT /user` | Update profile information |
 | | `POST /user/change-password` | Change password (or create password for Google accounts) |

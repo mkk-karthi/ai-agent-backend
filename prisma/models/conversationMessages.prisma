@@ -20,7 +20,7 @@ model ConversationMessages {
   providerId     Int
   modelId        Int
   status         ConversationStatus @default(ACTIVE)
-  toolCalls      String?            @db.Text
+  isError        Boolean            @default(false)
   createdAt      DateTime           @default(now())
   deletedAt      DateTime?
 
@@ -29,10 +29,12 @@ model ConversationMessages {
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  parentId   String?                @db.Uuid
-  parent     ConversationMessages?  @relation("ParentMessage", fields: [parentId], references: [id], onDelete: Cascade)
-  children   ConversationMessages[] @relation("ParentMessage")
-  tokenUsage TokenUsage?
+  parentId    String?                @db.Uuid
+  parent      ConversationMessages?  @relation("ParentMessage", fields: [parentId], references: [id], onDelete: Cascade)
+  children    ConversationMessages[] @relation("ParentMessage")
+  tokenUsage  TokenUsage?
+  attachments MessageAttachment[]
+  toolCalls   ConversationToolCall?
 
   @@index([conversationId, userId], where: { status: "ACTIVE" })
   @@map("conversation_messages")

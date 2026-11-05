@@ -5,6 +5,7 @@ coverage
 
 logs
 *.log
+uploads/
 
 # Editor directories and files
 .vscode/*

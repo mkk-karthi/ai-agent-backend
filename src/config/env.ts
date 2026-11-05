@@ -45,6 +45,15 @@ const envSchema = z.object({
 
   RECAPTCHA_SECRET_KEY: z.string().optional().default(""),
   RECAPTCHA_SCORE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.5),
+
+  MAX_FILE_SIZE_MB: z.coerce.number().positive().default(5), // in MB (e.g. 5 for 5MB)
+  MAX_FILES: z.coerce.number().int().positive().default(1), // max files allowed per upload
+  MAX_EXTRACTED_CHARS: z.coerce.number().positive().default(104857600), // up to 100MB text
 });
 
-export const env = envSchema.parse(process.env);
+const parsedEnv = envSchema.parse(process.env);
+
+export const env = {
+  ...parsedEnv,
+  MAX_FILE_SIZE: Math.round(parsedEnv.MAX_FILE_SIZE_MB * 1024 * 1024), // computed bytes
+};

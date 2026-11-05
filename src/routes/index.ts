@@ -35,5 +35,11 @@ router.get(
   validate(paginationSchema, "query"),
   asyncHandler(conversationController.sharedConversationMessages),
 );
+router.get(
+  "/shared/attachment/:id",
+  authenticate,
+  asyncHandler(conversationController.downloadAttachment),
+);
+
 
 export default router;

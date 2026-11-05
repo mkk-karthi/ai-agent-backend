@@ -104,19 +104,29 @@ async function freeWebSearch(query: string, maxResults: number): Promise<SearchR
   return [];
 }
 
-const aiTools: { webSearchTool: ToolDefinition } = {
+import { prisma } from "../config/prisma";
+
+export interface AiToolsRegistry {
+  webSearchTool: ToolDefinition;
+  searchAttachmentTool: ToolDefinition;
+  readAttachmentSectionTool: ToolDefinition;
+  [key: string]: ToolDefinition;
+}
+
+const aiTools: AiToolsRegistry = {
   webSearchTool: {
     name: "web_search",
 
     description:
-      "Search the web for current and up-to-date information. Use this when the user asks about recent, current, latest, live, or factual information that may have changed.",
+      "Search the web for current, live, and up-to-date information. Use this whenever the user asks about recent news, current events, live data, elections, weather, or any factual information that may have changed.",
 
     parameters: {
       type: "object",
       properties: {
         query: {
           type: "string",
-          description: "The search query",
+          description:
+            "The search query. For time-sensitive queries, include the relevant year, month, or location to get the most accurate and up-to-date results.",
         },
         max_results: {
           type: "number",
@@ -178,6 +188,149 @@ const aiTools: { webSearchTool: ToolDefinition } = {
       return {
         answer: null,
         results,
+      };
+    },
+  },
+
+  searchAttachmentTool: {
+    name: "search_attachment",
+    description:
+      "Search for keywords, phrases, or topics within an uploaded document attachment. Returns matching lines and paragraphs with line numbers.",
+    parameters: {
+      type: "object",
+      properties: {
+        attachmentId: {
+          type: "string",
+          description: "The unique ID of the attachment to search within",
+        },
+        query: {
+          type: "string",
+          description: "The keyword, phrase, or topic to search for",
+        },
+        max_results: {
+          type: "number",
+          description: "Maximum number of matching sections to return (default 5)",
+        },
+      },
+      required: ["attachmentId", "query"],
+      additionalProperties: false,
+    },
+    async execute(args) {
+      const attachmentId = typeof args.attachmentId === "string" ? args.attachmentId.trim() : "";
+      const query = typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
+      const maxResults = Math.min(Number(args.max_results ?? 5), 20);
+
+      if (!attachmentId || !query) {
+        throw new Error("attachmentId and query are required");
+      }
+
+      const attachment = await prisma.messageAttachment.findUnique({
+        where: { id: attachmentId },
+        select: { id: true, originalName: true, extractedText: true },
+      });
+
+      if (!attachment || !attachment.extractedText) {
+        return {
+          error: "Attachment not found or has no extracted text content",
+          results: [],
+        };
+      }
+
+      const lines = attachment.extractedText.split(/\r?\n/);
+      const matches: { lineNumber: number; snippet: string }[] = [];
+
+      for (let i = 0; i < lines.length && matches.length < maxResults; i++) {
+        const line = lines[i];
+        if (line && line.toLowerCase().includes(query)) {
+          const start = Math.max(0, i - 2);
+          const end = Math.min(lines.length - 1, i + 2);
+          const snippetLines = lines
+            .slice(start, end + 1)
+            .map((l, idx) => `[L${start + idx + 1}] ${l}`);
+          matches.push({
+            lineNumber: i + 1,
+            snippet: snippetLines.join("\n"),
+          });
+          i = end;
+        }
+      }
+
+      return {
+        attachmentName: attachment.originalName,
+        totalMatches: matches.length,
+        results: matches,
+      };
+    },
+  },
+
+  readAttachmentSectionTool: {
+    name: "read_attachment_section",
+    description:
+      "Read a specific line range or slice from an uploaded document attachment for detailed inspection.",
+    parameters: {
+      type: "object",
+      properties: {
+        attachmentId: {
+          type: "string",
+          description: "The unique ID of the attachment to read from",
+        },
+        start_line: {
+          type: "number",
+          description: "The 1-based starting line number to begin reading",
+        },
+        line_count: {
+          type: "number",
+          description: "The number of lines to read (default 100, max 250)",
+        },
+      },
+      required: ["attachmentId", "start_line"],
+      additionalProperties: false,
+    },
+    async execute(args) {
+      const attachmentId = typeof args.attachmentId === "string" ? args.attachmentId.trim() : "";
+      const startLine = Math.max(1, Number(args.start_line ?? 1));
+      const lineCount = Math.min(Math.max(1, Number(args.line_count ?? 100)), 250);
+
+      if (!attachmentId) {
+        throw new Error("attachmentId is required");
+      }
+
+      const attachment = await prisma.messageAttachment.findUnique({
+        where: { id: attachmentId },
+        select: { id: true, originalName: true, extractedText: true },
+      });
+
+      if (!attachment || !attachment.extractedText) {
+        return {
+          error: "Attachment not found or has no extracted text content",
+          content: "",
+        };
+      }
+
+      const lines = attachment.extractedText.split(/\r?\n/);
+      const totalLines = lines.length;
+      const startIndex = startLine - 1;
+      const endIndex = Math.min(totalLines, startIndex + lineCount);
+
+      if (startIndex >= totalLines) {
+        return {
+          attachmentName: attachment.originalName,
+          totalLines,
+          message: `start_line (${startLine}) exceeds total line count (${totalLines})`,
+          content: "",
+        };
+      }
+
+      const sliceLines = lines
+        .slice(startIndex, endIndex)
+        .map((line, idx) => `[L${startIndex + idx + 1}] ${line}`);
+
+      return {
+        attachmentName: attachment.originalName,
+        startLine,
+        endLine: endIndex,
+        totalLines,
+        content: sliceLines.join("\n"),
       };
     },
   },

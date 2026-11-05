@@ -14,12 +14,7 @@ declare global {
   }
 }
 
-export const whitelistPaths: (string | RegExp)[] = [
-  "/test",
-  "/health",
-  "/auth",
-  "/shared",
-];
+export const whitelistPaths: (string | RegExp)[] = ["/test", "/health", "/auth", "/shared"];
 
 export const isWhitelisted = (req: Request): boolean => {
   const currentPath = req.path;
@@ -37,9 +32,7 @@ export const isWhitelisted = (req: Request): boolean => {
     if (typeof rule === "string") {
       return candidates.some(
         (candidate) =>
-          candidate === rule ||
-          candidate.startsWith(`${rule}/`) ||
-          candidate.startsWith(rule),
+          candidate === rule || candidate.startsWith(`${rule}/`) || candidate.startsWith(rule),
       );
     }
     return candidates.some((candidate) => rule.test(candidate));
@@ -48,7 +41,9 @@ export const isWhitelisted = (req: Request): boolean => {
 
 export const authenticate: RequestHandler = async (req, res, next) => {
   const whitelisted = isWhitelisted(req);
-  const authorization = req.headers.authorization;
+  const authorization =
+    req.headers.authorization ||
+    (typeof req.query.token === "string" ? `Bearer ${req.query.token}` : undefined);
 
   if (!authorization) {
     if (whitelisted) {

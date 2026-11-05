@@ -3,8 +3,27 @@ import { ZodError } from "zod";
 import { ApiError } from "../utils/api-error";
 import logger from "../utils/logger";
 
+import fs from "fs";
+
 export const errorMiddleware: ErrorRequestHandler = (err, req, res, next) => {
   logger.error(err);
+
+  // Clean up any uploaded multer files if error occurred before/during request handling
+  const uploadedFiles = req.files
+    ? Array.isArray(req.files)
+      ? req.files
+      : Object.values(req.files).flat()
+    : req.file
+      ? [req.file]
+      : [];
+
+  for (const f of uploadedFiles as Express.Multer.File[]) {
+    if (f?.path && fs.existsSync(f.path)) {
+      try {
+        fs.unlinkSync(f.path);
+      } catch {}
+    }
+  }
 
   if (err instanceof ZodError) {
     let errors: { [index: string]: string } = {};

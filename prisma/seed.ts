@@ -23,10 +23,14 @@ const main = async () => {
     where: {
       id: 1,
     },
-    update: {},
+    update: {
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      visionModel: "gemini-3.8-flash",
+    },
     create: {
       name: "gemini",
       baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      visionModel: "gemini-3.8-flash",
     },
     select: { id: true },
   });
@@ -35,10 +39,13 @@ const main = async () => {
     where: {
       id: 2,
     },
-    update: {},
+    update: {
+      visionModel: "gpt-6-luna",
+    },
     create: {
       name: "openai",
       status: "INACTIVE",
+      visionModel: "gpt-6-luna",
     },
     select: { id: true },
   });

@@ -1,0 +1,17 @@
+model ConversationToolCall {
+  id                    String   @id @default(uuid()) @db.Uuid
+  conversationId        String   @db.Uuid
+  conversationMessageId String   @unique @db.Uuid
+  toolType              String   @db.VarChar(100)
+  toolRequest           String   @db.Text
+  toolResponse          String?  @db.Text
+  isError               Boolean  @default(false)
+  createdAt             DateTime @default(now())
+
+  conversation        Conversation         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversationMessage ConversationMessages @relation(fields: [conversationMessageId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([conversationMessageId])
+  @@map("conversation_tool_calls")
+}

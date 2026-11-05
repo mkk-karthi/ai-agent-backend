@@ -1,6 +1,7 @@
 export interface GenerateOptions {
   tools?: {
     webSearch?: boolean;
+    attachmentSearch?: boolean;
   };
   systemPrompt?: string;
   messages: Array<{
@@ -23,6 +24,14 @@ export interface GenerateResult {
     totalTokens?: number;
   };
   toolCalls?: unknown[];
+}
+
+export interface ToolExecutionRecord {
+  toolType: string;
+  toolRequest: string;
+  toolResponse: string;
+  isError: boolean;
+  messageContent: string;
 }
 
 export interface ToolDefinition {

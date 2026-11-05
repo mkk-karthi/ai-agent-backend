@@ -2,13 +2,29 @@ import z from "zod";
 import { prisma } from "../config/prisma";
 import { ConversationShareType } from "@prisma/client";
 
+export const createConversationSchema = z.object({
+  modelId: z.coerce.number().refine(async (val) => {
+    try {
+      const exists = await prisma.model.findFirst({ where: { id: val } });
+      return !!exists;
+    } catch {
+      return false;
+    }
+  }, "The selected model is invalid"),
+  prompt: z
+    .string()
+    .min(1, "prompt is required")
+    .transform((v) => v.trim()),
+  name: z.string().optional(),
+});
+
 export const chatSchema = z
   .object({
     prompt: z
       .string()
       .min(1, "prompt is required")
       .transform((v) => v.trim()),
-    modelId: z.number().refine(async (val) => {
+    modelId: z.coerce.number().refine(async (val) => {
       try {
         const exists = await prisma.model.findFirst({ where: { id: val } });
         return !!exists;
@@ -17,19 +33,26 @@ export const chatSchema = z
       }
     }, "The selected model is invalid"),
     conversationId: z
-      .string()
+      .string({ error: "Conversation id is required" })
+      .min(1, "Conversation id is required")
       .refine(async (val) => {
-        if (val) {
-          try {
-            const exists = await prisma.conversation.findFirst({ where: { id: val } });
-            return !!exists;
-          } catch {
-            return false;
-          }
-        } else return true;
-      }, "The selected conversation id is invalid")
-      .optional(),
+        try {
+          const exists = await prisma.conversation.findFirst({ where: { id: val } });
+          return !!exists;
+        } catch {
+          return false;
+        }
+      }, "The selected conversation id is invalid"),
     id: z.string().optional(),
+    timezone: z.string().optional(),
+    locale: z.string().optional(),
+    attachmentIds: z
+      .union([z.string(), z.array(z.string())])
+      .optional()
+      .transform((val) => {
+        if (!val) return [];
+        return Array.isArray(val) ? val : [val];
+      }),
   })
   .refine(
     async (data) => {
@@ -65,6 +88,8 @@ export const retryChatSchema = z
       } else return true;
     }, "The selected conversation id is invalid"),
     id: z.string(),
+    timezone: z.string().optional(),
+    locale: z.string().optional(),
   })
   .refine(
     async (data) => {
@@ -128,6 +153,7 @@ export const conversationShareSchema = z
     }
   });
 
+export type createConversationInput = z.infer<typeof createConversationSchema>;
 export type chatInput = z.infer<typeof chatSchema>;
 export type retryChatInput = z.infer<typeof retryChatSchema>;
 export type conversationShareInput = z.infer<typeof conversationShareSchema>;

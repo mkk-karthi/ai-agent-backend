@@ -11,6 +11,7 @@ model Conversation {
   user                 User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   conversationMessages ConversationMessages[]
   conversationShare    ConversationShare?
+  toolCalls            ConversationToolCall[]
 
   @@index([name, userId], where: { status: "ACTIVE" })
   @@index([isPinned, userId], where: { status: "ACTIVE" })

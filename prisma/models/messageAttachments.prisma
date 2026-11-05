@@ -1,0 +1,16 @@
+model MessageAttachment {
+  id                    String   @id @default(uuid()) @db.Uuid
+  conversationMessageId String   @db.Uuid
+  originalName          String   @db.VarChar(255)
+  storedName            String   @db.VarChar(255)
+  mimeType              String   @db.VarChar(100)
+  size                  Int
+  path                  String   @db.VarChar(500)
+  extractedText         String?  @db.Text
+  createdAt             DateTime @default(now())
+
+  conversationMessage ConversationMessages @relation(fields: [conversationMessageId], references: [id], onDelete: Cascade)
+
+  @@index([conversationMessageId])
+  @@map("message_attachments")
+}

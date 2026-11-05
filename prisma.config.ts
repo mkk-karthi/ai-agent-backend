@@ -8,6 +8,7 @@ export default defineConfig({
   migrations: {
     path: "prisma/migrations",
     seed: "tsx prisma/seed.ts",
+    // seed: "tsx prisma/conversationSeed.ts",
   },
   datasource: {
     url: env("DATABASE_URL"),

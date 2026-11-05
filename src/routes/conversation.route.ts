@@ -4,14 +4,25 @@ import { validate } from "../middlewares/validate.middleware";
 import {
   chatSchema,
   conversationShareSchema,
+  createConversationSchema,
   retryChatSchema,
 } from "../modules/conversation.schema";
 import { conversationController } from "../controllers/conversation.controller";
 import { paginationSchema } from "../modules/common.schema";
+import { upload } from "../config/upload";
+import { env } from "../config/env";
 
 const conversationRouter = Router();
+
+conversationRouter.post(
+  "/create",
+  validate(createConversationSchema),
+  asyncHandler(conversationController.createConversation),
+);
+
 conversationRouter.post(
   "/generate-stream-content",
+  upload.array("files", env.MAX_FILES),
   validate(chatSchema),
   asyncHandler(conversationController.generateStreamContent),
 );
@@ -20,6 +31,11 @@ conversationRouter.post(
   validate(retryChatSchema),
   asyncHandler(conversationController.retryStreamContent),
 );
+conversationRouter.get(
+  "/attachment/:id",
+  asyncHandler(conversationController.downloadAttachment),
+);
+
 conversationRouter.get(
   "/",
   validate(paginationSchema, "query"),

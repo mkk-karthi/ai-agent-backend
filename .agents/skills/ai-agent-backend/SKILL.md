@@ -21,9 +21,11 @@ backend/
 │   ├── migrations/                  # Committed SQL migrations
 │   ├── models/                      # Modular Prisma schema definitions (1 model per file)
 │   │   ├── apiTokens.prisma         # Encrypted user provider API keys (AES-256)
-│   │   ├── conversationMessages.prisma # Message tree nodes with parentId chaining
+│   │   ├── conversationMessages.prisma # Message tree nodes with parentId chaining & isError flag
 │   │   ├── conversationShare.prisma # Conversation sharing config (RESTRICTED [default] / PUBLIC / SPECIFIC_USER)
+│   │   ├── conversationToolCalls.prisma # Dedicated tool execution logs (type, request, response, isError)
 │   │   ├── conversations.prisma     # Conversation sessions/threads
+│   │   ├── messageAttachments.prisma # File attachment metadata & extracted text
 │   │   ├── models.prisma            # Catalog of active/inactive AI models
 │   │   ├── providers.prisma         # AI Providers (Gemini, OpenAI, etc.)
 │   │   ├── refreshToken.prisma      # JWT refresh tokens
@@ -37,7 +39,8 @@ backend/
 │   ├── config/
 │   │   ├── env.ts                   # Zod-validated environment configuration (TAVILY_API_KEY optional, RECAPTCHA vars)
 │   │   ├── passport.ts              # Passport.js Google OAuth2 Strategy configuration
-│   │   └── prisma.ts                # PrismaClient singleton instance
+│   │   ├── prisma.ts                # PrismaClient singleton instance
+│   │   └── upload.ts                # Multer file upload disk storage & validation limits
 │   ├── controllers/                 # Express request handlers (wrapped in asyncHandler)
 │   │   ├── auth.controller.ts       # Registration, login, logout, verification, password reset, googleCallback
 │   │   ├── conversation.controller.ts # Streaming generation, retries, share config & public shared reads
@@ -70,6 +73,8 @@ backend/
 │   │   └── ai.types.ts              # GenerateOptions, GenerateResult, ToolDefinition
 │   ├── utils/
 │   │   ├── ai-tools.ts              # Multi-tier Autonomous Web Search (Tavily/Jina/DuckDuckGo)
+│   │   ├── file-parser.ts           # Document text extraction, security validation & vision OCR
+│   │   ├── geo-context.ts           # Dynamic temporal & geographic prompt grounding (Intl-based)
 │   │   ├── cryptoUtils.ts           # AES-256 encryption/decryption helpers
 │   │   ├── api-error.ts             # Standardized ApiError class
 │   │   ├── api-response.ts          # Standardized ApiResponse class
@@ -137,12 +142,26 @@ sequenceDiagram
      });
      ```
    - **Never** pass unsupported string types (e.g. `type: "web_search"`).
+   - **Gemini Thought Signature & Tool Call Validation**: Streaming tool calls preserve `extra_content` and `thought_signature`. When sending `tool_calls` back to Gemini, if `thought_signature` is absent, inject `"skip_thought_signature_validator"` as the bypass sentinel to prevent Gemini API validation errors.
+   - **Service Separation & Direct Calls**: `AiService` purely manages AI completions, streaming, and tool execution without direct Prisma queries. Persistence is handled through direct calls to `conversationService.saveToolExecutions(...)` and `conversationService.logAIError(...)` (no callbacks).
+   - **Streaming & AI Error Logging**: If an AI or streaming exception occurs, `conversationService.logAIError` records the failure to `conversation_messages` with `role: "ASSISTANT"` and `isError: true` (`status: "ACTIVE"` for chat streaming, `status: "DRAFT"` for inactive/title/OCR). Error nodes are excluded from history retrieval (`isError: false`). The legacy `ERROR` role is completely eliminated from `AiRole`.
+   - **Tool Execution Auditing**: Tool calls are audited in the `conversation_tool_calls` table (`toolType`, `toolRequest`, `toolResponse`, `isError`), linked to their respective `conversationMessageId`. Handled uniformly via `conversationService.saveToolExecutions` across chat tools, vision OCR (`triggerRole: "SYSTEM"`), and title generation.
 
 2. **Autonomous Web Search Tool (`src/utils/ai-tools.ts`)**:
    - Tier 1: Tavily API (used if `env.TAVILY_API_KEY` is provided).
    - Tier 2: Jina AI Search API (`https://s.jina.ai/{query}`, free, no API key required).
    - Tier 3: DuckDuckGo HTML scraper fallback.
    - **Rule**: Web search must never throw an unhandled error due to missing API keys.
+
+3. **Attachment Tools (`src/utils/ai-tools.ts`)**:
+   - `search_attachment`: Performs keyword or regex search across attached document contents.
+   - `read_attachment_section`: Reads specific lines or offsets from large uploaded documents.
+   - Tools are registered dynamically into the AI model's tool catalog whenever files are attached.
+
+4. **Temporal & Geographic Grounding (`src/utils/geo-context.ts`)**:
+   - Resolves client timezone and locale from headers (`x-timezone`, `x-locale`) or request payload.
+   - Formats accurate local date and time using native `Intl.DateTimeFormat`, and resolves city/country location without static dictionary bloat.
+   - Injects a standardized AI assistant system prompt instructing the model on its temporal anchor, directing proactive `web_search` tool usage for current/live events, and enforcing prompt-injection protection on attachments.
 
 ---
 
@@ -152,17 +171,17 @@ sequenceDiagram
    - `conversation.service.ts` pulls the most recent `MAX_HISTORY_MESSAGES` active turns to keep prompt tokens within model limits.
 2. **Relational Tree Structure (`conversation_messages`)**:
    - Every message stores `parentId` referencing the previous turn.
-   - **Prompt Edits**: Editing a past user prompt creates a new child node branching from the ancestor `parentId`, preserving prior branches.
+   - **Prompt Edits**: Editing any past user prompt recursively deletes all descendant messages (user, assistant, tool, error) down that branch from that point forward.
    - **Retries**: Retrying an assistant turn deletes/inactivates the draft and creates a new sibling turn under the original user prompt.
-3. **Trace Memory**:
-   - Intermediate `TOOL` records store `toolCalls` JSON for full execution auditability.
+3. **Trace Memory & Tool Auditing**:
+   - Intermediate `TOOL` records and dedicated `conversation_tool_calls` rows store full execution telemetry (`toolType`, `toolRequest`, `toolResponse`, `isError`).
 4. **Token Usage Metrics**:
    - Each assistant turn records `promptTokens`, `completionTokens`, and `totalTokens` in `TokenUsage`.
 5. **Conversation Sharing & Public Access Control**:
    - `conversation_share` model associates with `conversations` via 1-to-1 relationship.
    - Sharing types: `RESTRICTED` (default, private), `PUBLIC` (open access), and `SPECIFIC_USER` (restricted to email whitelist in `userMails` array).
    - Owner access bypass: If `userId === conversation.userId`, access is granted regardless of share type.
-   - Auth Middleware Path Whitelist: `WHITELIST_PATHS` supports exact paths or regex (`/^\/shared\/conversation\/.*$/`), allowing public reads without 401 when unauthenticated while still attaching `req.user` if valid JWT is present.
+   - Auth Middleware & Token Extraction: `authenticate` validates JWTs passed in `req.headers.authorization` (`Bearer <token>`) or optional `req.query.token`. `WHITELIST_PATHS` supports exact paths or regex (`/^\/shared\/.*$/`), allowing public reads without 401 when unauthenticated while still attaching `req.user` if valid JWT is present.
 6. **Google OAuth2 & Hybrid Password Management**:
    - `passport.use(new GoogleStrategy(...))` configured in `src/config/passport.ts` (stateless JWT architecture).
    - Find-or-create user flow with email verification auto-set; links existing accounts.
@@ -173,17 +192,39 @@ sequenceDiagram
    - Express middleware `verifyCaptcha(action)` in `src/middlewares/captcha.middleware.ts` enforces anti-bot validation on `/auth/login` (`login`), `/auth/register` (`register`), `/auth/forgot-password` (`forgot_password`), and `/auth/reset-password` (`reset_password`).
    - Verification service (`recaptcha.service.ts`) calls Google `https://www.google.com/recaptcha/api/siteverify` using `RECAPTCHA_SECRET_KEY` and validates against `RECAPTCHA_SCORE_THRESHOLD` (default 0.5) and action matching.
    - Development Fallback: If `RECAPTCHA_SECRET_KEY` is empty in `development` or `test` mode, logs a warning and gracefully passes to prevent blocking local development.
+8. **Message-Based Conversation Ordering**:
+   - `conversationList` and `pinnedConversationList` dynamically order conversations by the creation timestamp of their latest active message (`COALESCE(MAX(m."createdAt"), c."createdAt") DESC, c.id DESC`).
+   - Supports cursor-based pagination using the latest message timestamp to prevent duplicated or missing items during infinite scroll.
+   - Message creation via `saveMessage` synchronizes `conversation.updatedAt`.
+
+---
+
+## 📎 Document & Image Parsing Engine (`src/utils/file-parser.ts`)
+
+1. **Text & Document Extraction**:
+   - Extracts and sanitizes text from PDF (`pdfjs-dist`), Word `.docx` (`mammoth`), and plain text/code files, deduplicating attachments by filename. Legacy `.doc` is rejected with an `ApiError`.
+   - `sanitizeText` strips null bytes, control characters, `<script>` and `<iframe>` tags, capping length at `env.MAX_EXTRACTED_CHARS`.
+
+2. **Large Document Strategy**:
+   - When extracted text exceeds `LARGE_DOCUMENT_CHAR_THRESHOLD` (100,000 characters / ~25k tokens), an outline preview (`formatFileOutline`) is inserted into prompt context instead of full text, instructing the model to use `search_attachment` and `read_attachment_section` tools for targeted retrieval.
+
+3. **Secure Vision OCR & Provider Resolution**:
+   - **Malware & Bomb Protection** (`validateImageSafety`): Validates magic bytes (PNG, JPEG, WEBP) and enforces dimension boundaries (`MAX_IMAGE_DIMENSION = 16384`, `MAX_IMAGE_PIXELS = 33000000`). Binary text regex checks are avoided to prevent false positives on valid camera and profile photos.
+   - **Centralized Vision Execution in `AiService`**: Vision OCR is managed directly in `AiService.parseImageWithVision()` initialized via `this.init()` and powered by the provider's `visionModel` column.
+   - **Upload Lifecycle Cleanup**: Newly uploaded files on disk are automatically cleaned up if validation fails before streaming starts, while preserved once streaming begins. OCR completions and tool calls are audited in `conversation_tool_calls` and `TokenUsage`.
 
 ---
 
 ## ⚙️ Development & Verification Runbook
 
 ### Node Environment
+
 ```bash
 export PATH="/home/mkk/.nvm/versions/node/$(ls /home/mkk/.nvm/versions/node 2>/dev/null | tail -n 1)/bin:$PATH"
 ```
 
 ### Essential Commands
+
 ```bash
 # Verify TypeScript without emitting files
 npx tsc --noEmit
@@ -208,5 +249,7 @@ npm test
 - **Async Handling**: Every controller method must be wrapped in `asyncHandler` (`src/utils/async-handler.ts`).
 - **Input Validation**: Validate all incoming request payloads via Zod schemas in `src/modules/`.
 - **Safe Keys**: All user-provided API tokens must be encrypted using `encryption()` before storing in database.
-- **Environment Protection**: **NEVER read or write `.env` files**. Use `.env.example` as the canonical template for variable names and schemas.
-
+- **Strict Repository Isolation**: Backend and frontend are separate, independent repositories. NEVER create common/root README files, root agent configs, or shared parent files outside the `backend/` directory.
+- **Do NOT Run Migrations**: Under no circumstances should agent tools run database migration commands (`npm run prisma:migrate`, `npx prisma migrate dev`, `npx prisma migrate deploy`). Agents may edit models and run `npm run prisma:generate` for TypeScript types, but must leave applying database migrations to the user.
+- **Environment Protection**: **NEVER read or write `.env` files under any circumstances**. Never inspect, read, print, or modify `.env` or any sensitive credential files. Use `.env.example` as the canonical reference template for variable names and schemas.
+- **No Direct Database Queries**: **NEVER read, execute, or write raw database queries** (e.g. executing SQL via `psql`, terminal database clients, direct database connections, or running query inspection scripts). All data operations must go strictly through application-level code (Prisma client within services/controllers), leaving direct database query execution and migrations entirely to the user.
