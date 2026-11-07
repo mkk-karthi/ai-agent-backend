@@ -1,8 +1,8 @@
 import bcrypt from "bcrypt";
-import { env } from "../config/env";
+import { appConfig } from "../config/app.config";
 
 export const hashPassword = (password: string): Promise<string> => {
-  return bcrypt.hash(password, env.BCRYPT_SALT_ROUNDS);
+  return bcrypt.hash(password, appConfig.auth.bcryptSaltRounds);
 };
 
 export const comparePassword = (password: string, passwordHash: string): Promise<boolean> => {

@@ -1,3 +1,4 @@
+import path from "path";
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -10,7 +11,11 @@ import rateLimit from "express-rate-limit";
 const app = express();
 
 const allowedOrigins: string[] = ["https://localhost:3000", "http://localhost:3000"];
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  }),
+);
 app.use(
   cors({
     origin: (
@@ -51,6 +56,21 @@ app.get("/health", (req, res) => {
     success: true,
   });
 });
+
+const staticOptions = {
+  setHeaders: (res: express.Response) => {
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  },
+};
+
+app.use(
+  "/uploads/agent",
+  express.static(path.join(process.cwd(), "uploads", "admin", "agent"), staticOptions),
+);
+app.use(
+  "/api/uploads/agent",
+  express.static(path.join(process.cwd(), "uploads", "admin", "agent"), staticOptions),
+);
 
 app.use("/api", routes);
 

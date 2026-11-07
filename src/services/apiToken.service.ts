@@ -204,26 +204,82 @@ export const apiTokenService = {
     return result;
   },
 
-  async getModelUsage(providerId: number) {
+  async getModelUsage(providerId?: number) {
+    const whereCondition: Prisma.ModelWhereInput = {
+      status: "ACTIVE",
+      provider: { status: "ACTIVE" },
+    };
+    if (providerId) {
+      whereCondition.providerId = providerId;
+    }
+
     const result = await prisma.model.findMany({
       select: {
         id: true,
         modelName: true,
+        provider: {
+          select: { name: true },
+        },
         _count: {
           select: {
             tokenUsages: true,
           },
         },
       },
-      where: {
-        status: "ACTIVE",
-        providerId,
-      },
+      where: whereCondition,
       orderBy: {
-        modelName: "asc",
+        tokenUsages: {
+          _count: "desc",
+        },
       },
+      take: 5,
     });
 
-    return result.map((v) => ({ label: v.modelName, value: v._count.tokenUsages }));
+    return result.map((v) => ({
+      label: v.modelName,
+      value: v._count.tokenUsages,
+      provider: v.provider?.name,
+    }));
+  },
+
+  async getDashboardStats() {
+    const [
+      totalUsers,
+      activeUsers,
+      totalConversations,
+      tokenStats,
+      activeTools,
+      totalTools,
+      activeAgents,
+      totalAgents,
+    ] = await prisma.$transaction([
+      prisma.user.count({ where: { role: { not: "ADMIN" } } }),
+      prisma.user.count({ where: { role: { not: "ADMIN" }, status: "ACTIVE" } }),
+      prisma.conversation.count({ where: { status: "ACTIVE" } }),
+      prisma.tokenUsage.aggregate({
+        _sum: {
+          totalTokens: true,
+          promptTokens: true,
+          outputTokens: true,
+        },
+      }),
+      prisma.tool.count({ where: { status: "ACTIVE" } }),
+      prisma.tool.count(),
+      prisma.agent.count({ where: { status: "ACTIVE" } }),
+      prisma.agent.count(),
+    ]);
+
+    return {
+      totalUsers,
+      activeUsers,
+      totalConversations,
+      totalTokens: tokenStats._sum.totalTokens ?? 0,
+      promptTokens: tokenStats._sum.promptTokens ?? 0,
+      outputTokens: tokenStats._sum.outputTokens ?? 0,
+      activeTools,
+      totalTools,
+      activeAgents,
+      totalAgents,
+    };
   },
 };

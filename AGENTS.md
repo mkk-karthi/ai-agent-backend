@@ -105,6 +105,16 @@ backend/
    - Validate incoming payloads with Zod schemas in `src/modules/`.
 6. **Strict Repository Isolation**:
    - Backend and frontend are separate, independent repositories. NEVER create common/root README files or agent files outside `backend/`.
+7. **Centralized Application Configuration**:
+   - Non-sensitive application configuration lives in `src/config/app.config.ts`. The `.env` file and `src/config/env.ts` are strictly reserved for sensitive secrets, credentials, API keys, and ports.
+   - `GET /config` is a public (whitelisted) endpoint exposing `publicConfig` (`appName`, `upload`, `agent`) for dynamic frontend hydration.
+8. **AI Agent Tools**:
+   - Tools and Agents are defined in `tools.prisma`, `agents.prisma`, and `agentFields.prisma`. Minimum 1 and maximum 5 dynamic input fields are permitted per agent (`appConfig.agent.maxDynamicFields = 5`).
+   - `GET /tool` returns lightweight metadata; detailed fields and system prompt are fetched on demand via `GET /agent/:id`.
+   - Dynamic field types are derived directly from Prisma `@prisma/client` DB enum `AgentFieldType`. Duplicate field keys are strictly disallowed.
+   - Agent updates use ID-based diffing/upserting to update existing fields without deleting and recreating all fields.
+   - Agent thumbnails are served publicly via `/uploads/agent` with `Cross-Origin-Resource-Policy: cross-origin`. Dynamic file uploads enforce a 5MB limit. Thumbnail removal is supported upon update.
+   - Agent `systemPrompt` is prepended internally as raw system context in `AiService` (no template tags) and must **NEVER** be exposed in client responses or conversation history.
 
 ---
 

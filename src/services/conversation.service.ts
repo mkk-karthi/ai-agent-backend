@@ -9,6 +9,7 @@ import type {
   createConversationInput,
 } from "../modules/conversation.schema";
 import { env } from "../config/env";
+import { appConfig } from "../config/app.config";
 import { AiService } from "./ai.service";
 import type { GenerateOptions } from "../types/ai.types";
 import logger from "../utils/logger";
@@ -20,6 +21,7 @@ import {
   LARGE_DOCUMENT_CHAR_THRESHOLD,
 } from "../utils/file-parser";
 import { resolveUserGeoContext, buildSystemPrompt, GeoHint } from "../utils/geo-context";
+import { validateAgentSubmission } from "../utils/agent-validator";
 
 interface streamChatProps extends chatInput {
   type: "generate" | "edit" | "retry";
@@ -33,7 +35,7 @@ interface streamChatProps extends chatInput {
   onEnd: () => void;
 }
 
-const MAX_HISTORY_MESSAGES = 40;
+const MAX_HISTORY_MESSAGES = appConfig.conversations.maxHistoryMessages;
 
 export const conversationService = {
   // Recursively finds all descendant message IDs across all branches
@@ -453,8 +455,8 @@ export const conversationService = {
           }
           conversationMessage = targetMessage;
         } else {
-          // Retrieve the last user message
-          const parentUserMessage = await prisma.conversationMessages.findFirst({
+          // Retrieve the last message
+          const parentMessage = await prisma.conversationMessages.findFirst({
             where: {
               conversationId,
               userId,
@@ -465,13 +467,13 @@ export const conversationService = {
             orderBy: { createdAt: "desc" },
             include: { attachments: true },
           });
-          if (!parentUserMessage) {
+          if (!parentMessage) {
             throw new ApiError(400, "Prompt for retry not found");
           }
 
-          prompt = parentUserMessage.message;
-          modelId = parentUserMessage.modelId;
-          conversationMessage = parentUserMessage;
+          prompt = parentMessage.message;
+          modelId = parentMessage.modelId;
+          conversationMessage = parentMessage;
         }
       }
       // Normal generation (new user message)
@@ -647,9 +649,44 @@ export const conversationService = {
 
       const systemPrompt = buildSystemPrompt(userGeoContext, hasLargeAttachment);
 
+      let agentSystemPrompt: string | undefined;
+      try {
+        const conv = await prisma.conversation.findUnique({
+          where: { id: conversationId },
+          select: {
+            agentId: true,
+            agent: {
+              select: {
+                systemPrompt: true,
+                status: true,
+                deletedAt: true,
+                tool: {
+                  select: {
+                    status: true,
+                    deletedAt: true,
+                  },
+                },
+              },
+            },
+          },
+        });
+        if (
+          conv?.agent?.systemPrompt &&
+          conv.agent.status === "ACTIVE" &&
+          conv.agent.deletedAt === null &&
+          conv.agent.tool.status === "ACTIVE" &&
+          conv.agent.tool.deletedAt === null
+        ) {
+          agentSystemPrompt = conv.agent.systemPrompt;
+        }
+      } catch (err) {
+        logger.warn("Failed to fetch agent system prompt for conversation", err);
+      }
+
       let content = "";
       try {
         const responseStream = await aiProvider.stream({
+          agentSystemPrompt,
           systemPrompt,
           tools: {
             webSearch: true,
@@ -715,11 +752,35 @@ export const conversationService = {
   },
 
   async createConversation(data: createConversationInput, userId: string) {
+    let agentDetails: any = null;
+    if (data.agentId) {
+      agentDetails = await validateAgentSubmission(
+        data.agentId,
+        data.agentSubmittedDetails as Record<string, unknown> | undefined,
+      );
+    }
+
     const aiProvider = new AiService(data.modelId, userId);
     const { providerId } = await aiProvider.init();
 
     let titleContent = data.name?.trim();
     let convertationTitle: any = null;
+
+    if (!titleContent && data.agentId && agentDetails) {
+      let firstVal = "";
+      if (data.agentSubmittedDetails && typeof data.agentSubmittedDetails === "object") {
+        const values = Object.values(data.agentSubmittedDetails).filter(
+          (v) => v !== null && v !== undefined && String(v).trim().length > 0,
+        );
+        if (values.length > 0) {
+          firstVal = String(values[0]).trim();
+        }
+      }
+      titleContent = firstVal ? `${agentDetails.name} — ${firstVal}` : agentDetails.name;
+      if (titleContent && titleContent.length > 30) {
+        titleContent = titleContent.slice(0, 30);
+      }
+    }
 
     if (!titleContent) {
       if (data.prompt.length <= 30) {
@@ -759,6 +820,10 @@ export const conversationService = {
         data: {
           name: titleContent,
           userId,
+          agentId: data.agentId || null,
+          agentSubmittedDetails: data.agentSubmittedDetails
+            ? (data.agentSubmittedDetails as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
         },
         select: { id: true, name: true, createdAt: true },
       });
@@ -901,6 +966,16 @@ export const conversationService = {
         select: {
           id: true,
           name: true,
+          agentId: true,
+          agentSubmittedDetails: true,
+          agent: {
+            select: {
+              id: true,
+              name: true,
+              thumbnailImage: true,
+              description: true,
+            },
+          },
           conversationShare: {
             select: { id: true, type: true, userMails: true },
           },
@@ -1061,8 +1136,7 @@ export const conversationService = {
       where: { userId, isPinned: true, status: Status.ACTIVE },
     });
 
-    console.log("isPinned", isPinned);
-    if (isPinned && pinnedCount >= env.MAX_PIN_CONVERSATION) {
+    if (isPinned && pinnedCount >= appConfig.conversations.maxPinConversation) {
       throw new ApiError(400, "Max limit reached");
     }
     try {

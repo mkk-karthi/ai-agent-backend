@@ -1,0 +1,27 @@
+enum AgentFieldType {
+  SMALL_TEXT
+  LONG_TEXT
+  DOCUMENT
+  IMAGE
+  FILE
+  SELECT
+}
+
+model AgentField {
+  id            Int            @id @default(autoincrement())
+  agentId       Int
+  key           String         @db.VarChar(255)
+  label         String         @db.VarChar(255)
+  type          AgentFieldType
+  isRequired    Boolean        @default(false)
+  maxFile       Int            @default(1)
+  selectOptions Json?
+  sortOrder     Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@map("agent_fields")
+}

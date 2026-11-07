@@ -1,0 +1,19 @@
+model Agent {
+  id             Int       @id @default(autoincrement())
+  name           String    @db.VarChar(255)
+  thumbnailImage String?   @db.VarChar(500)
+  description    String?   @db.Text
+  systemPrompt   String    @db.Text
+  toolId         Int
+  status         Status    @default(ACTIVE)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  tool          Tool           @relation(fields: [toolId], references: [id], onDelete: Cascade)
+  inputFields   AgentField[]
+  conversations Conversation[]
+
+  @@index([toolId, status])
+  @@map("agents")
+}

@@ -2,13 +2,14 @@ import fs from "fs";
 import path from "path";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import mammoth from "mammoth";
-import { env } from "../config/env";
 import { ApiError } from "./api-error";
 import logger from "./logger";
 import { AiService } from "../services/ai.service";
+import { appConfig } from "../config/app.config";
 
 export const LARGE_DOCUMENT_CHAR_THRESHOLD = 100000;
 export const OUTLINE_PREVIEW_CHARS = 10000;
+const MAX_EXTRACTED_CHARS = 104857600;
 
 const MAX_IMAGE_DIMENSION = 16384;
 const MAX_IMAGE_PIXELS = 33000000;
@@ -91,7 +92,7 @@ export async function extractFileContent(
       return sanitizeText(fs.readFileSync(filePath, "utf-8"));
     }
 
-    if (mimeType.startsWith("image/") || [".png", ".jpg", ".jpeg", ".webp"].includes(ext)) {
+    if (mimeType.startsWith("image/") || appConfig.upload.allowedExtensions.IMAGE.includes(ext)) {
       return await parseImageWithVision(
         filePath,
         mimeType,
@@ -238,8 +239,8 @@ function sanitizeText(raw: string): string {
     .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, "")
     .trim();
 
-  if (cleaned.length > env.MAX_EXTRACTED_CHARS) {
-    cleaned = `${cleaned.slice(0, env.MAX_EXTRACTED_CHARS)}\n...[Content truncated due to max configured length limit]`;
+  if (cleaned.length > MAX_EXTRACTED_CHARS) {
+    cleaned = `${cleaned.slice(0, MAX_EXTRACTED_CHARS)}\n...[Content truncated due to max configured length limit]`;
   }
 
   return cleaned;

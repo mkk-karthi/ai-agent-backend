@@ -6,11 +6,12 @@ import {
   conversationShareSchema,
   createConversationSchema,
   retryChatSchema,
+  updateConversationSchema,
 } from "../modules/conversation.schema";
 import { conversationController } from "../controllers/conversation.controller";
 import { paginationSchema } from "../modules/common.schema";
 import { upload } from "../config/upload";
-import { env } from "../config/env";
+import { appConfig } from "../config/app.config";
 
 const conversationRouter = Router();
 
@@ -22,7 +23,7 @@ conversationRouter.post(
 
 conversationRouter.post(
   "/generate-stream-content",
-  upload.array("files", env.MAX_FILES),
+  upload.array("files", appConfig.upload.maxFiles),
   validate(chatSchema),
   asyncHandler(conversationController.generateStreamContent),
 );
@@ -31,10 +32,7 @@ conversationRouter.post(
   validate(retryChatSchema),
   asyncHandler(conversationController.retryStreamContent),
 );
-conversationRouter.get(
-  "/attachment/:id",
-  asyncHandler(conversationController.downloadAttachment),
-);
+conversationRouter.get("/attachment/:id", asyncHandler(conversationController.downloadAttachment));
 
 conversationRouter.get(
   "/",
@@ -43,7 +41,11 @@ conversationRouter.get(
 );
 
 conversationRouter.get("/pin", asyncHandler(conversationController.pinnedConversations));
-conversationRouter.put("/pin/:id", asyncHandler(conversationController.pinConversation));
+conversationRouter.put(
+  "/pin/:id",
+  validate(updateConversationSchema),
+  asyncHandler(conversationController.pinConversation),
+);
 conversationRouter.get(
   "/share/options",
   asyncHandler(conversationController.conversationShareOptions),
@@ -54,7 +56,11 @@ conversationRouter.post(
   asyncHandler(conversationController.shareConversation),
 );
 
-conversationRouter.put("/:id", asyncHandler(conversationController.updateConversation));
+conversationRouter.put(
+  "/:id",
+  validate(updateConversationSchema),
+  asyncHandler(conversationController.updateConversation),
+);
 conversationRouter.delete("/:id", asyncHandler(conversationController.deleteConversation));
 conversationRouter.get("/:id", asyncHandler(conversationController.conversation));
 conversationRouter.get(

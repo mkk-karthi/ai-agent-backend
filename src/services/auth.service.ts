@@ -1,4 +1,5 @@
 import { env } from "../config/env";
+import { appConfig } from "../config/app.config";
 import { prisma } from "../config/prisma";
 import type {
   forgotPasswordInput,
@@ -85,7 +86,7 @@ export const authService = {
     const refreshToken = generateRefreshToken({ userId: user.id });
     const refershTokenHash = hashToken(refreshToken);
     const refershTokenExpiry = new Date(
-      Date.now() + parseInt(env.JWT_REFRESH_EXPIRES_IN) * 24 * 60 * 60 * 1000,
+      Date.now() + parseInt(appConfig.auth.jwtRefreshExpiresIn) * 24 * 60 * 60 * 1000,
     );
 
     await prisma.refreshToken.create({
@@ -192,14 +193,14 @@ export const authService = {
       data: {
         key: "verifyEmailToken",
         value: verificationToken,
-        expiredAt: new Date(Date.now() + env.VERIFY_MAIL_EXPIRES_IN * 60 * 1000),
+        expiredAt: new Date(Date.now() + appConfig.auth.verifyMailExpiresIn * 60 * 1000),
         userId,
       },
     });
 
     const VerifyUrl = `${env.FRONTEND_URL}/auth/verify-email/${verificationToken}`;
     const mailContent = `<div style="font-family: Arial, sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto;">
-      <h1 style="text-align:center; color: blue;">${env.APP_NAME}</h1>
+      <h1 style="text-align:center; color: blue;">${appConfig.appName}</h1>
       <h2>Please verify your email address</h2>
       <p>Hi ${user.firstName},</p>
       <p>Thanks for signing up with us! Please click the button below to confirm your email address and activate your account.</p>
@@ -210,7 +211,7 @@ export const authService = {
       <p>BIf the above link does not work for you, copy this link and paste in a new window: <a href="${VerifyUrl}" target="_blank">${VerifyUrl}</a></p>
       <br>
       <p>Best regards,</p>
-      <p>The ${env.APP_NAME} Team</p>
+      <p>The ${appConfig.appName} Team</p>
     </div>`;
     return await sendMail(user.email, "Mail Verification", mailContent);
   },
@@ -268,7 +269,7 @@ export const authService = {
       data: {
         key: "resetPassword",
         value: hashOtp,
-        expiredAt: new Date(Date.now() + env.RESET_PASSWORD_EXPIRES_IN * 60 * 1000),
+        expiredAt: new Date(Date.now() + appConfig.auth.resetPasswordExpiresIn * 60 * 1000),
         userId: user.id,
       },
     });
@@ -280,10 +281,10 @@ export const authService = {
           ${otp}
         </strong>
       </div>
-      <p>This OTP is valid for the next ${env.RESET_PASSWORD_EXPIRES_IN} minutes. If you did not request this change, please secure your account immediately. </p>
+      <p>This OTP is valid for the next ${appConfig.auth.resetPasswordExpiresIn} minutes. If you did not request this change, please secure your account immediately. </p>
       <br>
       <p>Thanks,</p>
-      <p>The ${env.APP_NAME} Team</p>
+      <p>The ${appConfig.appName} Team</p>
     </div>`;
     return await sendMail(user.email, "Reset your password", mailContent);
   },
@@ -335,7 +336,7 @@ export const authService = {
     const refreshToken = generateRefreshToken({ userId: user.id });
     const refreshTokenHash = hashToken(refreshToken);
     const refreshTokenExpiry = new Date(
-      Date.now() + parseInt(env.JWT_REFRESH_EXPIRES_IN) * 24 * 60 * 60 * 1000,
+      Date.now() + parseInt(appConfig.auth.jwtRefreshExpiresIn) * 24 * 60 * 60 * 1000,
     );
 
     await prisma.refreshToken.create({

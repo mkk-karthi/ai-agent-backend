@@ -24,28 +24,31 @@ export const providerController = {
 
   async updateModelStatus(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = Number(req.params.id);
+    if (!id || isNaN(id)) throw new ApiError(400, "Valid model ID is required");
 
-    const datas = await providerService.updateModelStatus(Number(req.params.id), req.body.status);
+    const datas = await providerService.updateModelStatus(id, req.body.status);
 
     sendResponse(res, 200, datas, "Model updated succesfully");
   },
 
   async updateProvider(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = Number(req.params.id);
+    if (!id || isNaN(id)) throw new ApiError(400, "Valid provider ID is required");
 
-    const datas = await providerService.updateProvider(Number(req.params.id), req.body);
+    const datas = await providerService.updateProvider(id, req.body);
 
     sendResponse(res, 200, datas, "Provider updated succesfully");
   },
 
   async syncModels(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = Number(req.params.id);
+    if (!id || isNaN(id)) throw new ApiError(400, "Valid provider ID is required");
 
-    const datas = await providerService.syncModels(Number(req.params.id));
+    const datas = await providerService.syncModels(id);
 
-    sendResponse(res, 200, datas, "Model updated succesfully");
+    sendResponse(res, 200, datas, "Models synced successfully");
   },
 };

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { authService } from "../services/auth.service";
 import { env } from "../config/env";
+import { appConfig } from "../config/app.config";
 import { ApiError } from "../utils/api-error";
 import { sendResponse } from "../utils/api-response";
 
@@ -18,7 +19,7 @@ export const authController = {
       httpOnly: true,
       secure: true,
       sameSite: false,
-      maxAge: parseInt(env.JWT_REFRESH_EXPIRES_IN) * 24 * 60 * 60 * 1000,
+      maxAge: parseInt(appConfig.auth.jwtRefreshExpiresIn) * 24 * 60 * 60 * 1000,
     });
 
     sendResponse(res, 200, user, "Login successfully");
@@ -77,7 +78,7 @@ export const authController = {
       httpOnly: true,
       secure: false,
       sameSite: "lax",
-      maxAge: parseInt(env.JWT_REFRESH_EXPIRES_IN) * 24 * 60 * 60 * 1000,
+      maxAge: parseInt(appConfig.auth.jwtRefreshExpiresIn) * 24 * 60 * 60 * 1000,
     });
 
     // Pass access token to the frontend via redirect query params (do not expose user in URL)

@@ -20,5 +20,10 @@ tokenRouter.get(
   asyncHandler(apiTokenController.getProviderUsage),
 );
 tokenRouter.get("/model-usage", adminMiddleware, asyncHandler(apiTokenController.getModelUsage));
+tokenRouter.get(
+  "/dashboard-stats",
+  adminMiddleware,
+  asyncHandler(apiTokenController.getDashboardStats),
+);
 
 export default tokenRouter;

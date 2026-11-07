@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { env } from "../config/env";
+import { appConfig } from "../config/app.config";
 import { ApiError } from "./api-error";
 
 export const generateRandomToken = (): string => {
@@ -18,7 +19,7 @@ export const generateOtp = (digit: number): string => {
   return otp.toString();
 };
 
-const ALGORITHM = "aes-256-gcm";
+const ALGORITHM: crypto.CipherGCMTypes = appConfig.security.encryptionAlgorithm;
 const SECRET_KEY = crypto.scryptSync(env.ENCRYPTION_KEY, "salt", 32);
 
 export const encryption = (text: string): string => {

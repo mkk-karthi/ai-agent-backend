@@ -3,10 +3,18 @@ import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/api-error";
 
 export const adminMiddleware: RequestHandler = async (req, res, next) => {
-  if (req.user?.id) {
-    const user = await prisma.user.findFirst({ where: { id: req.user.id } });
+  if (req.user?.role === "ADMIN") {
+    return next();
+  }
 
-    if (user?.role == "ADMIN") {
+  if (req.user?.id) {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { role: true },
+    });
+
+    if (user?.role === "ADMIN") {
+      req.user.role = user.role;
       return next();
     }
   }

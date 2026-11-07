@@ -16,6 +16,23 @@ export const createConversationSchema = z.object({
     .min(1, "prompt is required")
     .transform((v) => v.trim()),
   name: z.string().optional(),
+  agentId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .refine(async (val) => {
+      if (!val) return true;
+      try {
+        const agent = await prisma.agent.findFirst({
+          where: { id: val, status: "ACTIVE", deletedAt: null },
+        });
+        return !!agent;
+      } catch {
+        return false;
+      }
+    }, "The selected agent is invalid"),
+  agentSubmittedDetails: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const chatSchema = z
@@ -124,6 +141,20 @@ export const retryChatSchema = z
     },
   );
 
+export const updateConversationSchema = z
+  .object({
+    name: z
+      .string()
+      .min(1, "Conversation name cannot be empty")
+      .max(30, "Conversation name cannot exceed 30 characters")
+      .transform((v) => v.trim())
+      .optional(),
+    isPinned: z.boolean().optional(),
+  })
+  .refine((data) => Object.values(data).some((val) => val !== undefined), {
+    message: "At least one field must be provided for update",
+  });
+
 export const conversationShareSchema = z
   .object({
     id: z.string().refine(async (val) => {
@@ -156,4 +187,5 @@ export const conversationShareSchema = z
 export type createConversationInput = z.infer<typeof createConversationSchema>;
 export type chatInput = z.infer<typeof chatSchema>;
 export type retryChatInput = z.infer<typeof retryChatSchema>;
+export type updateConversationInput = z.infer<typeof updateConversationSchema>;
 export type conversationShareInput = z.infer<typeof conversationShareSchema>;

@@ -3,6 +3,7 @@ export interface GenerateOptions {
     webSearch?: boolean;
     attachmentSearch?: boolean;
   };
+  agentSystemPrompt?: string;
   systemPrompt?: string;
   messages: Array<{
     role: "system" | "user" | "assistant";

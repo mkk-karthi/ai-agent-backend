@@ -6,10 +6,10 @@ import { ApiError } from "../utils/api-error";
 import logger from "../utils/logger";
 import type { GenerateOptions, ToolDefinition, ToolExecutionRecord } from "../types/ai.types";
 import aiTools from "../utils/ai-tools";
-import { env } from "../config/env";
+import { appConfig } from "../config/app.config";
 import { conversationService } from "./conversation.service";
 
-const BASE_DELAY_MS = 1000;
+const BASE_DELAY_MS = appConfig.ai.retryBaseDelayMs;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -206,6 +206,9 @@ export class AiService {
 
   buildMessages(options: GenerateOptions): OpenAI.Chat.Completions.ChatCompletionMessageParam[] {
     const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
+    if (options.agentSystemPrompt) {
+      messages.push({ role: "system", content: options.agentSystemPrompt });
+    }
     if (options.systemPrompt) {
       messages.push({ role: "system", content: options.systemPrompt });
     }
@@ -572,7 +575,7 @@ export class AiService {
     const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = this.generateTools(options.tools);
 
     // Prevant max tool calling timws
-    for (let round = 0; round < env.MAX_TOOL_TIMES; round++) {
+    for (let round = 0; round < appConfig.ai.maxToolLoopTimes; round++) {
       // Prevant tool calling rounds
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         let delay = 2000;
@@ -583,8 +586,8 @@ export class AiService {
           const completion = await this.getAiClient().chat.completions.create({
             model: this.modelKey,
             messages,
-            temperature: options.temperature ?? env.DEFAULT_TEMPERATURE,
-            max_tokens: options.maxTokens ?? env.DEFAULT_MAX_TOKENS,
+            temperature: options.temperature ?? appConfig.ai.defaultTemperature,
+            max_tokens: options.maxTokens ?? appConfig.ai.defaultMaxTokens,
             tools: tools.length > 0 ? tools : undefined,
             tool_choice: tools.length > 0 ? "auto" : undefined,
           });
@@ -711,7 +714,7 @@ export class AiService {
     const messages = this.buildMessages(options);
     const tools = this.generateTools(options.tools);
 
-    for (let round = 0; round < env.MAX_TOOL_TIMES; round++) {
+    for (let round = 0; round < appConfig.ai.maxToolLoopTimes; round++) {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         let delay = 2000;
         logger.info("messages", messages);
@@ -720,8 +723,8 @@ export class AiService {
           const stream = await this.getAiClient().chat.completions.create({
             model: this.modelKey,
             messages,
-            temperature: options.temperature ?? env.DEFAULT_TEMPERATURE,
-            max_tokens: options.maxTokens ?? env.DEFAULT_MAX_TOKENS,
+            temperature: options.temperature ?? appConfig.ai.defaultTemperature,
+            max_tokens: options.maxTokens ?? appConfig.ai.defaultMaxTokens,
             tools: tools.length > 0 ? tools : undefined,
             tool_choice: tools.length > 0 ? "auto" : undefined,
             stream: true,

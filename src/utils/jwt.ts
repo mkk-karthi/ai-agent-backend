@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
+import { appConfig } from "../config/app.config";
 
 export interface TokenPayload {
   userId: string;
@@ -7,7 +8,7 @@ export interface TokenPayload {
 
 export const generateAccessToken = (payload: TokenPayload): string => {
   return jwt.sign(payload, env.JWT_ACCESS_SECRET, {
-    expiresIn: env.JWT_ACCESS_EXPIRES_IN,
+    expiresIn: appConfig.auth.jwtAccessExpiresIn,
   } as jwt.SignOptions);
 };
 
@@ -17,7 +18,7 @@ export const verifyAccessToken = (token: string): TokenPayload => {
 
 export const generateRefreshToken = (payload: TokenPayload): string => {
   return jwt.sign(payload, env.JWT_REFRESH_SECRET, {
-    expiresIn: env.JWT_REFRESH_EXPIRES_IN,
+    expiresIn: appConfig.auth.jwtRefreshExpiresIn,
   } as jwt.SignOptions);
 };
 

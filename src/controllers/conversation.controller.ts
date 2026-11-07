@@ -101,57 +101,46 @@ export const conversationController = {
 
   async conversation(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = String(req.params.id);
+    if (!id) throw new ApiError(400, "Conversation ID is required");
 
-    const data = await conversationService.getConversation(req.params.id as string, req.user?.id);
+    const data = await conversationService.getConversation(id, req.user?.id);
     sendResponse(res, 200, data, "Conversation fetched");
   },
 
   async conversationMessages(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = String(req.params.id);
+    if (!id) throw new ApiError(400, "Conversation message ID is required");
 
-    const data = await conversationService.conversationMessages(
-      req.params.id as string,
-      req.body,
-      req.user.id,
-    );
+    const data = await conversationService.conversationMessages(id, req.body, req.user.id);
     sendResponse(res, 200, data, "Conversation messages fetched");
   },
 
   async updateConversation(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    if (!req.params.id) throw new ApiError(400, "Id is required");
-    if (!req.body) throw new ApiError(400, "Body is required");
-    if (!req.body.name) throw new ApiError(400, "Name is required");
+    const id = String(req.params.id);
+    if (!id) throw new ApiError(400, "Conversation ID is required");
 
-    const data = await conversationService.updateConversation(
-      req.params.id as string,
-      req.body.name,
-      req.user?.id,
-    );
+    const data = await conversationService.updateConversation(id, req.body.name, req.user?.id);
     sendResponse(res, 200, data, "Conversation updated");
   },
 
   async deleteConversation(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = String(req.params.id);
+    if (!id) throw new ApiError(400, "Conversation ID is required");
 
-    const data = await conversationService.deleteConversation(req.params.id as string, req.user.id);
+    await conversationService.deleteConversation(id, req.user.id);
     sendResponse(res, 200, null, "Conversation deleted");
   },
 
   async pinConversation(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
-    if (!req.params.id) throw new ApiError(400, "Id is required");
-    if (!req.body) throw new ApiError(400, "Body is required");
-    if (req.body.isPinned === undefined) throw new ApiError(400, "Is pinned is required");
+    const id = String(req.params.id);
+    if (!id) throw new ApiError(400, "Conversation ID is required");
 
-    const data = await conversationService.pinConversation(
-      req.params.id as string,
-      req.user.id,
-      req.body.isPinned ?? false,
-    );
+    await conversationService.pinConversation(id, req.user.id, req.body.isPinned ?? false);
     sendResponse(res, 200, null, "Conversation pinned");
   },
 
@@ -168,37 +157,34 @@ export const conversationController = {
   },
 
   async getShareConversation(req: Request, res: Response) {
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = String(req.params.id);
+    if (!id) throw new ApiError(400, "Conversation ID is required");
 
     const data = await conversationService.getShareConversation({
-      id: req.params.id as string,
+      id,
       userId: req.user?.id,
     });
     sendResponse(res, 200, data, "Conversation fetched");
   },
 
   async sharedConversationMessages(req: Request, res: Response) {
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = String(req.params.id);
+    if (!id) throw new ApiError(400, "Conversation ID is required");
+
     await conversationService.getShareConversation({
-      conversationId: req.params.id as string,
+      conversationId: id,
       userId: req.user?.id,
     });
 
-    const data = await conversationService.conversationMessages(
-      req.params.id as string,
-      req.body,
-      req.user?.id,
-    );
+    const data = await conversationService.conversationMessages(id, req.body, req.user?.id);
     sendResponse(res, 200, data, "Conversation messages fetched");
   },
 
   async downloadAttachment(req: Request, res: Response) {
-    if (!req.params.id) throw new ApiError(400, "Id is required");
+    const id = String(req.params.id);
+    if (!id) throw new ApiError(400, "ID is required");
 
-    const attachment = await conversationService.getAttachment(
-      req.params.id as string,
-      req.user?.id,
-    );
+    const attachment = await conversationService.getAttachment(id, req.user?.id);
 
     const isDownload = req.query.download === "true" || req.query.download === "1";
     const dispositionType = isDownload ? "attachment" : "inline";

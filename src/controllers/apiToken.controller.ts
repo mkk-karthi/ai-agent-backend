@@ -37,14 +37,32 @@ export const apiTokenController = {
   async getProviderUsage(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
 
-    const update = await apiTokenService.getProviderUsage(1);
+    let providerId: number;
+    const parsedId = req.query.providerId ? Number(req.query.providerId) : NaN;
+    if (!isNaN(parsedId) && parsedId > 0) {
+      providerId = parsedId;
+    } else {
+      throw new ApiError(400, "Provider is required");
+    }
+
+    const update = await apiTokenService.getProviderUsage(providerId);
     sendResponse(res, 200, update, "Provider fetch succesfully");
   },
 
   async getModelUsage(req: Request, res: Response) {
     if (!req.user) throw new ApiError(401, "Unauthorized");
 
-    const update = await apiTokenService.getModelUsage(1);
-    sendResponse(res, 200, update, "Model fetch succesfully");
+    const providerId = req.query.providerId ? Number(req.query.providerId) : undefined;
+    const data = await apiTokenService.getModelUsage(
+      providerId && !isNaN(providerId) ? providerId : undefined,
+    );
+    sendResponse(res, 200, data, "Model fetch succesfully");
+  },
+
+  async getDashboardStats(req: Request, res: Response) {
+    if (!req.user) throw new ApiError(401, "Unauthorized");
+
+    const stats = await apiTokenService.getDashboardStats();
+    sendResponse(res, 200, stats, "Dashboard stats fetched successfully");
   },
 };

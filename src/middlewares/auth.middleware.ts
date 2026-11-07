@@ -3,18 +3,20 @@ import { ApiError } from "../utils/api-error";
 import { verifyAccessToken } from "../utils/jwt";
 import logger from "../utils/logger";
 import { prisma } from "../config/prisma";
+import { appConfig } from "../config/app.config";
 
 declare global {
   namespace Express {
     interface Request {
       user?: {
         id: string;
+        role?: string;
       };
     }
   }
 }
 
-export const whitelistPaths: (string | RegExp)[] = ["/test", "/health", "/auth", "/shared"];
+export const whitelistPaths: (string | RegExp)[] = appConfig.security.whitelistPaths;
 
 export const isWhitelisted = (req: Request): boolean => {
   const currentPath = req.path;
@@ -77,7 +79,7 @@ export const authenticate: RequestHandler = async (req, res, next) => {
       return next(new ApiError(401, "Unauthorized"));
     }
 
-    req.user = { id: payload.userId };
+    req.user = { id: user.id, role: user.role };
     return next();
   } catch {
     if (whitelisted) {

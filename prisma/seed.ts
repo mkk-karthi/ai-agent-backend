@@ -1,5 +1,6 @@
 import { prisma } from "../src/config/prisma";
 import { hashPassword } from "../src/utils/password";
+import { seedJobSearchTool } from "./seeders/jobSearchTool.seeder";
 
 const main = async () => {
   const password = await hashPassword("Admin@123");
@@ -49,6 +50,9 @@ const main = async () => {
     },
     select: { id: true },
   });
+
+  // Seed Job Search Tool & Agents
+  await seedJobSearchTool(prisma);
 
   console.log("Seeding done");
 };
