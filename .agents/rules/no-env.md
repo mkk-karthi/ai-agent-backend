@@ -1,5 +1,6 @@
-# Environment Files Protection Rule
+# Environment Files & .env.example Rule
 
-- **Do NOT read, inspect, or write `.env` files**: Under no circumstances should agent tools (`view_file`, `replace_file_content`, `multi_replace_file_content`, `write_to_file`, `grep_search`, `cat`, `head`, `tail`, etc.) be used to access or modify `.env` files containing live secrets, keys, or credentials.
-- **Always use `.env.example`** as the canonical template for environment variable configurations and documentation.
+- **ALWAYS maintain `.env.example`**: Whenever introducing, changing, or using any environment variables, you **MUST** add/update them in `.env.example` with clear documentation, comments, and placeholder values.
+- **DO NOT use or update `.env` file**: Relying on or updating only `.env` is strictly prohibited. `.env.example` is the source of truth for repository environment configuration.
+- **Do NOT expose `.env` files**: Under no circumstances should agent tools leak, dump, or commit `.env` files containing live secrets, keys, or credentials.
 - When assisting users with setup, instruct them to copy `.env.example` to `.env` and fill in their secrets manually.

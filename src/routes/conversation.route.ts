@@ -5,7 +5,9 @@ import {
   chatSchema,
   conversationShareSchema,
   createConversationSchema,
+  messageFeedbackSchema,
   retryChatSchema,
+  stopStreamSchema,
   updateConversationSchema,
 } from "../modules/conversation.schema";
 import { conversationController } from "../controllers/conversation.controller";
@@ -22,15 +24,28 @@ conversationRouter.post(
 );
 
 conversationRouter.post(
-  "/generate-stream-content",
+  "/generate-stream",
   upload.array("files", appConfig.upload.maxFiles),
   validate(chatSchema),
-  asyncHandler(conversationController.generateStreamContent),
+  asyncHandler(conversationController.generateStream),
 );
 conversationRouter.post(
-  "/retry-stream-content",
+  "/retry-stream",
   validate(retryChatSchema),
-  asyncHandler(conversationController.retryStreamContent),
+  asyncHandler(conversationController.retryStream),
+);
+conversationRouter.post(
+  "/stop-stream",
+  validate(stopStreamSchema),
+  asyncHandler(conversationController.stopStream),
+);
+conversationRouter.get("/active-streams", asyncHandler(conversationController.getActiveStreams));
+conversationRouter.get("/stream/:id", asyncHandler(conversationController.subscribeToStream));
+conversationRouter.get("/stream/:id/status", asyncHandler(conversationController.getStreamStatus));
+conversationRouter.patch(
+  "/message/:id/feedback",
+  validate(messageFeedbackSchema),
+  asyncHandler(conversationController.updateMessageFeedback),
 );
 conversationRouter.get("/attachment/:id", asyncHandler(conversationController.downloadAttachment));
 

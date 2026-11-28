@@ -4,6 +4,8 @@ model Agent {
   thumbnailImage String?   @db.VarChar(500)
   description    String?   @db.Text
   systemPrompt   String    @db.Text
+  temperature    Float?    @default(0.7)
+  maxTokens      Int?      @default(4096)
   toolId         Int
   status         Status    @default(ACTIVE)
   createdAt      DateTime  @default(now())

@@ -1,32 +1,37 @@
-import { ModelTypes, Prisma, Status, type Provider } from "@prisma/client";
+import { ModelTypes, Prisma, Status } from "@prisma/client";
 import { prisma } from "../config/prisma";
-import type { updateProviderInput } from "../modules/apiToken.schema";
+import type { tokenUsageInput, updateProviderInput } from "../modules/provider.schema";
+import type { TokenUsageResult } from "../types/provider.types";
 import { decryption, encryption } from "../utils/cryptoUtils";
-import logger from "../utils/logger";
 import { ApiError } from "../utils/api-error";
-import type { ClientOptions } from "openai";
-import OpenAI from "openai";
-import type { JsonObject } from "@prisma/client/runtime/client";
-import type { Page } from "openai/pagination";
-import type { Model } from "openai/resources";
+import { AiService } from "./ai.service";
 
 export const providerService = {
-  async getProviders() {
+  async getProviders(isAdmin = false) {
     const providers = await prisma.provider.findMany({
       where: {
         deletedAt: null,
+        ...(isAdmin ? {} : { status: Status.ACTIVE, token: { not: null } }),
       },
       select: {
         id: true,
         name: true,
         status: true,
+        ...(isAdmin
+          ? { token: true, maxHourlyTokens: true, maxDailyTokens: true, maxMonthlyTokens: true }
+          : {}),
         models: {
+          where: {
+            deletedAt: null,
+            ...(isAdmin ? {} : { status: Status.ACTIVE, type: ModelTypes.TEXT }),
+          },
           select: {
             id: true,
             modelName: true,
             type: true,
             status: true,
           },
+          orderBy: [{ status: "asc" }, { createdAt: "desc" }],
         },
       },
       orderBy: {
@@ -34,11 +39,24 @@ export const providerService = {
       },
     });
 
-    return providers;
+    if (isAdmin) {
+      return providers.map((p) => ({
+        ...p,
+        hasToken: Boolean(p.token),
+        token: null,
+      }));
+    } else {
+      return providers;
+    }
   },
 
-  async getModels(userId: string) {
-    const models = await prisma.provider.findMany({
+  async getProviderLimits(userId: string) {
+    const now = new Date();
+    const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+    const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const oneMonthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const providers = await prisma.provider.findMany({
       where: {
         deletedAt: null,
         status: "ACTIVE",
@@ -46,41 +64,59 @@ export const providerService = {
       select: {
         id: true,
         name: true,
-        status: true,
-        apiTokens: {
-          where: {
-            deletedAt: null,
-            userId,
-          },
-          select: {
-            id: true,
-            token: true,
-            status: true,
-          },
-        },
-        models: {
-          where: {
-            deletedAt: null,
-            type: "TEXT",
-          },
-          select: {
-            id: true,
-            modelName: true,
-            type: true,
-            status: true,
-          },
-          orderBy: {
-            modelName: "desc",
-          },
-        },
+        maxHourlyTokens: true,
+        maxDailyTokens: true,
+        maxMonthlyTokens: true,
+      },
+      orderBy: {
+        id: "asc",
       },
     });
 
-    return models.map((v) => ({
-      ...v,
-      status: v.apiTokens.length > 0 ? v.apiTokens[0]?.status : v.status,
-      apiTokens: [],
-    }));
+    const usages = await prisma.$queryRaw<
+      Array<{
+        providerId: number;
+        usedHourly: number;
+        usedDaily: number;
+        usedMonthly: number;
+      }>
+    >`
+      SELECT 
+        cm."providerId", 
+        SUM(CASE WHEN tu."createdAt" >= ${oneHourAgo} THEN tu."totalTokens" ELSE 0 END)::INT as "usedHourly",
+        SUM(CASE WHEN tu."createdAt" >= ${oneDayAgo} THEN tu."totalTokens" ELSE 0 END)::INT as "usedDaily",
+        SUM(CASE WHEN tu."createdAt" >= ${oneMonthAgo} THEN tu."totalTokens" ELSE 0 END)::INT as "usedMonthly"
+      FROM "token_usage" tu
+      JOIN "conversation_messages" cm ON tu."conversationMessageId" = cm."id"
+      WHERE tu."createdAt" >= ${oneMonthAgo} AND cm."userId" = ${userId}::uuid
+      GROUP BY cm."providerId"
+    `;
+
+    const usageMap = new Map<
+      number,
+      { usedHourly: number; usedDaily: number; usedMonthly: number }
+    >();
+    for (const u of usages) {
+      usageMap.set(u.providerId, {
+        usedHourly: u.usedHourly || 0,
+        usedDaily: u.usedDaily || 0,
+        usedMonthly: u.usedMonthly || 0,
+      });
+    }
+
+    return providers.map((p) => {
+      const u = usageMap.get(p.id);
+      return {
+        id: p.id,
+        name: p.name,
+        maxHourlyTokens: p.maxHourlyTokens,
+        usedHourlyTokens: u?.usedHourly ?? 0,
+        maxDailyTokens: p.maxDailyTokens,
+        dailyTokensUsed: u?.usedDaily ?? 0,
+        maxMonthlyTokens: p.maxMonthlyTokens,
+        monthlyTokensUsed: u?.usedMonthly ?? 0,
+      };
+    });
   },
 
   async updateModelStatus(id: number, status: Status) {
@@ -92,33 +128,40 @@ export const providerService = {
 
   async updateProvider(id: number, input: updateProviderInput) {
     const provider = await prisma.provider.findUnique({ where: { id } });
-    if (!provider) throw new ApiError(400, "Invalid Id");
+    if (!provider) throw new ApiError(404, "Provider not found.");
 
-    let update: Prisma.ProviderUpdateInput = {};
+    const update: Prisma.ProviderUpdateInput = {};
 
-    if (input.status) update["status"] = input.status;
+    if (input.status) update.status = input.status;
+
+    const hasLimitField =
+      input.maxHourlyTokens !== undefined ||
+      input.maxDailyTokens !== undefined ||
+      input.maxMonthlyTokens !== undefined;
+
+    if (hasLimitField) {
+      const monthly = input.maxMonthlyTokens ?? null;
+      // Cascade Monthly -> Daily -> Hourly when inner windows are left empty
+      const daily = input.maxDailyTokens ?? monthly;
+      const hourly = input.maxHourlyTokens ?? daily;
+
+      if (input.maxMonthlyTokens !== undefined) update.maxMonthlyTokens = monthly;
+      if (input.maxDailyTokens !== undefined || monthly !== null) update.maxDailyTokens = daily;
+      if (input.maxHourlyTokens !== undefined || daily !== null) update.maxHourlyTokens = hourly;
+    }
+
     if (
       input.token &&
       ((input.status && input.status === "ACTIVE") ||
         (!input.status && provider.status === "ACTIVE"))
     ) {
-      let aiConfig: ClientOptions = {
-        apiKey: input.token,
-      };
-      if (provider.baseUrl) aiConfig["baseURL"] = provider.baseUrl;
-      if (provider.headers && (provider.headers as JsonObject)) {
-        aiConfig["defaultHeaders"] = provider.headers as Record<string, string>;
-      }
+      await AiService.validateProviderCredentials({
+        token: input.token,
+        baseUrl: provider.baseUrl,
+        headers: provider.headers,
+      });
 
-      const ai = new OpenAI(aiConfig);
-      try {
-        await ai.models.list();
-      } catch (err) {
-        logger.error("Invalidate Api Key error", err);
-        throw new ApiError(400, "Invalid Token");
-      }
-
-      update["token"] = encryption(input.token);
+      update.token = encryption(input.token);
     }
 
     if (Object.keys(update).length > 0) {
@@ -131,39 +174,26 @@ export const providerService = {
 
   async syncModels(id: number) {
     const provider = await prisma.provider.findUnique({ where: { id } });
-    if (!provider) throw new ApiError(400, "Invalid Id");
-    if (!provider.token) throw new ApiError(400, "Invalid Token. Update and try again.");
-    if (provider.status != "ACTIVE") throw new ApiError(400, "Update status and try again.");
-
-    let aiConfig: ClientOptions = {
-      apiKey: decryption(provider.token),
-    };
-    if (provider.baseUrl) aiConfig["baseURL"] = provider.baseUrl;
-    if (provider.headers && (provider.headers as JsonObject)) {
-      aiConfig["defaultHeaders"] = provider.headers as Record<string, string>;
+    if (!provider) throw new ApiError(404, "Provider not found.");
+    if (!provider.token) throw new ApiError(400, "Please add a valid API key before syncing models.");
+    if (provider.status !== "ACTIVE") {
+      throw new ApiError(400, "Please activate the provider before syncing models.");
     }
 
-    const ai = new OpenAI(aiConfig);
-    let models: Page<Model> | null = null;
-    try {
-      models = await ai.models.list();
-    } catch (err) {
-      logger.error("Invalidate Api Key error", err);
-      throw new ApiError(400, "Invalid Token. Update and try again.");
-    }
+    const modelsData = await AiService.fetchModelsList({
+      token: decryption(provider.token),
+      baseUrl: provider.baseUrl,
+      headers: provider.headers,
+    });
 
-    logger.info("models", models);
-
-    if (models) {
-      await prisma.model.updateMany({
-        where: {
-          providerId: provider.id,
-          status: "ACTIVE",
-        },
-        data: { status: "INACTIVE" },
+    if (modelsData && modelsData.length > 0) {
+      const existingModels = await prisma.model.findMany({
+        where: { providerId: id },
       });
+      const existingMap = new Map(existingModels.map((m) => [m.modelKey, m]));
+      const matchedKeys = new Set<string>();
 
-      for await (const model of models.data) {
+      for (const model of modelsData) {
         if (!model.id) continue;
         const name = model.id.toLowerCase();
 
@@ -231,24 +261,221 @@ export const providerService = {
 
         // currently migrate text models only
         if (type == ModelTypes.TEXT) {
-          const data = {
-            modelKey: model.id.replace(/^models\//, ""),
-            modelName: (model as { display_name?: string }).display_name || model.id,
-            providerId: id,
-            type: type || ModelTypes.TEXT,
-            status: Status.ACTIVE,
-          };
-          const existModel = await prisma.model.findUnique({
-            where: { modelKey: data.modelKey, providerId: id },
-          });
+          const modelKey = model.id.replace(/^models\//, "");
+          matchedKeys.add(modelKey);
+          const existModel = existingMap.get(modelKey);
+          const modelName = (model as { display_name?: string }).display_name || model.id;
 
           if (existModel) {
-            await prisma.model.update({ where: { modelKey: data.modelKey, providerId: id }, data });
+            // Restore deletedAt to null if returned by provider catalog and keep status
+            await prisma.model.update({
+              where: { modelKey, providerId: id },
+              data: {
+                modelName,
+                type: type || ModelTypes.TEXT,
+                deletedAt: null,
+                status: existModel.status === Status.INACTIVE ? Status.INACTIVE : Status.ACTIVE,
+              },
+            });
           } else {
-            await prisma.model.create({ data });
+            await prisma.model.create({
+              data: {
+                modelKey,
+                modelName,
+                providerId: id,
+                type: type || ModelTypes.TEXT,
+                status: Status.ACTIVE,
+              },
+            });
           }
         }
       }
+
+      // Expired and removed models no longer returned in provider catalog update to deletedAt
+      for (const existing of existingModels) {
+        if (!matchedKeys.has(existing.modelKey) && !existing.deletedAt) {
+          await prisma.model.update({
+            where: { id: existing.id },
+            data: {
+              status: Status.INACTIVE,
+              deletedAt: new Date(),
+            },
+          });
+        }
+      }
     }
+  },
+
+  async getUsageTokens({ type, limit, userId }: tokenUsageInput) {
+    let select = Prisma.empty;
+    let where = Prisma.empty;
+
+    if (type === "day") {
+      select = Prisma.sql`SELECT DATE_TRUNC('day', "createdAt") AS date, SUM("totalTokens")::INT AS "totalTokens"`;
+    } else if (type === "week") {
+      select = Prisma.sql`SELECT DATE_TRUNC('week', "createdAt") AS date, SUM("totalTokens")::INT AS "totalTokens"`;
+    }
+
+    if (userId) {
+      where = Prisma.sql`WHERE "userId" = ${userId}`;
+    }
+
+    if (select) {
+      const usages: TokenUsageResult[] =
+        await prisma.$queryRaw`${select} FROM "token_usage" ${where} GROUP BY date ORDER BY date DESC LIMIT ${limit};`;
+
+      const data: { text: string; total: number; date: string }[] = [];
+      const formatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+
+      // fill empty dates
+      const d = new Date();
+      d.setUTCHours(0, 0, 0, 0);
+      if (type === "week") {
+        d.setDate(d.getDate() - d.getDay() + (d.getDay() === 0 ? -6 : 1) + 7);
+      } else {
+        d.setDate(d.getDate() + 1);
+      }
+
+      for (let i = 0; i < limit; i++) {
+        if (type === "week") {
+          d.setDate(d.getDate() - 7);
+        } else {
+          d.setDate(d.getDate() - 1);
+        }
+
+        const usage = usages.find((v) => v.date.toISOString() === d.toISOString());
+
+        if (usage) {
+          data.push({
+            text: (i + 1).toString(),
+            date: formatter.format(usage.date).toUpperCase(),
+            total: usage.totalTokens,
+          });
+        } else {
+          data.push({
+            text: (i + 1).toString(),
+            date: formatter.format(d).toUpperCase(),
+            total: 0,
+          });
+        }
+      }
+
+      data.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+
+      return data.map((v) => ({ label: v.date, value: v.total }));
+    } else {
+      return { data: [], labels: [] };
+    }
+  },
+
+  async getProviderUsage(providerId: number) {
+    const users = await prisma.user.findMany({
+      select: {
+        id: true,
+        _count: {
+          select: {
+            tokenUsages: {
+              where: {
+                model: {
+                  providerId,
+                },
+              },
+            },
+          },
+        },
+      },
+      where: {
+        status: "ACTIVE",
+        role: { not: "ADMIN" },
+      },
+    });
+    const result = users.reduce(
+      (res, item) => ({
+        active: item._count.tokenUsages > 0 ? res.active + 1 : res.active,
+        inactive: item._count.tokenUsages === 0 ? res.inactive + 1 : res.inactive,
+      }),
+      { active: 0, inactive: 0 },
+    );
+
+    return result;
+  },
+
+  async getModelUsage(providerId?: number) {
+    const whereCondition: Prisma.ModelWhereInput = {
+      status: "ACTIVE",
+      provider: { status: "ACTIVE" },
+    };
+    if (providerId) {
+      whereCondition.providerId = providerId;
+    }
+
+    const result = await prisma.model.findMany({
+      select: {
+        id: true,
+        modelName: true,
+        provider: {
+          select: { name: true },
+        },
+        _count: {
+          select: {
+            tokenUsages: true,
+          },
+        },
+      },
+      where: whereCondition,
+      orderBy: {
+        tokenUsages: {
+          _count: "desc",
+        },
+      },
+      take: 5,
+    });
+
+    return result.map((v) => ({
+      label: v.modelName,
+      value: v._count.tokenUsages,
+      provider: v.provider?.name,
+    }));
+  },
+
+  async getDashboardStats() {
+    const [
+      totalUsers,
+      activeUsers,
+      totalConversations,
+      tokenStats,
+      activeTools,
+      totalTools,
+      activeAgents,
+      totalAgents,
+    ] = await prisma.$transaction([
+      prisma.user.count({ where: { role: { not: "ADMIN" } } }),
+      prisma.user.count({ where: { role: { not: "ADMIN" }, status: "ACTIVE" } }),
+      prisma.conversation.count({ where: { status: "ACTIVE" } }),
+      prisma.tokenUsage.aggregate({
+        _sum: {
+          totalTokens: true,
+          promptTokens: true,
+          outputTokens: true,
+        },
+      }),
+      prisma.tool.count({ where: { status: "ACTIVE" } }),
+      prisma.tool.count(),
+      prisma.agent.count({ where: { status: "ACTIVE" } }),
+      prisma.agent.count(),
+    ]);
+
+    return {
+      totalUsers,
+      activeUsers,
+      totalConversations,
+      totalTokens: tokenStats._sum.totalTokens ?? 0,
+      promptTokens: tokenStats._sum.promptTokens ?? 0,
+      outputTokens: tokenStats._sum.outputTokens ?? 0,
+      activeTools,
+      totalTools,
+      activeAgents,
+      totalAgents,
+    };
   },
 };

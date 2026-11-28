@@ -20,7 +20,7 @@ export const updateToolSchema = z
       .optional(),
     status: z.enum(Status).optional(),
   })
-  .refine((data) => Object.values(data).some((val) => val !== undefined), {
+  .refine((data) => Object.values(data).some((val) => val !== undefined && val !== null), {
     message: "At least one field must be provided for update",
   });
 

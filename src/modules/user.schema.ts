@@ -25,7 +25,7 @@ export const updateUserSchema = z
     status: z.enum(Status),
   })
   .partial()
-  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+  .refine((data) => Object.values(data).some((val) => val !== undefined && val !== null), {
     message: "Either firstName or lastName must be provided",
     path: [],
   });

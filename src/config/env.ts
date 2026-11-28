@@ -26,6 +26,12 @@ const envSchema = z.object({
 
   RECAPTCHA_SECRET_KEY: z.string().optional().default(""),
   RECAPTCHA_SCORE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.5),
+
+  REDIS_URL: z.string().default("redis://127.0.0.1:6379"),
+  ENABLE_CLUSTER: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
 });
 
 export const env = envSchema.parse(process.env);

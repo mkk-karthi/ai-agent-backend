@@ -13,18 +13,6 @@ export const RoleValueMap = Object.keys(Role).reduce(
   {} as Record<Role, number>,
 );
 
-type UserWithRoleDetails = {
-  id: string;
-  email: string;
-  firstName: string | null;
-  lastName: string | null;
-  role: Role;
-  authProvider: unknown;
-  createdAt: Date;
-  roleId?: number;
-  hasPassword?: boolean;
-};
-
 export const userService = {
   async getUsers({ page, pageSize, sorting, search }: PaginationType) {
     const whereCondition: Prisma.UserWhereInput = {
@@ -74,12 +62,16 @@ export const userService = {
         authProvider: true,
         password: true,
       },
-    })) as (UserWithRoleDetails & { password?: string | null }) | null;
+    })) as User & {
+      roleId?: number;
+      hasPassword?: boolean;
+      password?: string | null;
+    };
 
     if (user) {
       user.roleId = RoleValueMap[user.role];
       user.hasPassword = Boolean(user.password);
-      delete user.password;
+      user.password = null;
     }
 
     return user;

@@ -1,131 +1,198 @@
-# Backend Development Rules & Agent Guidelines
+# MKK AI Agent — Backend Understanding & Development Guide
 
-Welcome to the **MKK AI Agent - Backend** repository. This service provides the high-performance TypeScript API (Express.js v5, Prisma ORM, PostgreSQL) for the MKK AI Agent platform.
-
-All AI agents working within this repository **MUST** follow these core guidelines without exception.
+This is the single canonical guide for AI agents working in the **MKK AI Agent Backend** repository (`Node.js`, `Express.js v5`, `TypeScript`, `Prisma ORM`, `PostgreSQL`, `Redis`). All rules, directory maps, execution flows, and conventions below apply without exception.
 
 ---
 
-## ⛔ CRITICAL SECURITY RULE: Environment Isolation (.env)
+## 1. Critical Rules
 
-> [!CAUTION]
-> **NEVER read, inspect, search, or write `.env` files.**
-> 
-> - Under **no circumstances** should agent tools (`view_file`, `replace_file_content`, `multi_replace_file_content`, `write_to_file`, `grep_search`, `run_command` with `cat`/`head`/`tail`/`grep`, etc.) be used to access or modify `.env` files containing live secrets, keys, or credentials.
-> - **Always** inspect and modify `.env.example` as the canonical template when documenting, adding, or updating environment variables.
-> - When guiding users on setup, direct them to copy `.env.example` to `.env` and populate their secrets manually.
+### 1.1 Environment Variables (`.env.example` Only)
+- **ALWAYS maintain `.env.example`**: Whenever an environment variable is added, modified, or read (e.g., in `src/config/env.ts`), document it in `.env.example` with a comment and safe placeholder value.
+- **NEVER touch `.env`**: Do not read, print, commit, or update `.env` files. Never place live secrets, passwords, or API keys in `.env.example`.
 
----
+### 1.2 Ask Clarification on Doubt
+- **Never make unilateral assumptions**: If requirements, parameters, or architectural choices are ambiguous, pause and ask the user with clear options before editing code.
 
-## ❓ ALWAYS ASK CLARIFICATION ON DOUBT (NO ASSUMPTIONS)
+### 1.3 No Database Migrations
+- **NEVER run database migration commands** (`npm run prisma:migrate`, `npx prisma migrate dev`, `npx prisma migrate deploy`, or raw DDL).
+- Agents may edit `prisma/models/*.prisma` and run `npm run prisma:generate` for TypeScript types; applying migrations is strictly left to the user.
 
-> [!IMPORTANT]
-> **If in doubt, ALWAYS ask the user directly — NEVER make assumptions or unilateral decisions.**
-> 
-> - If requirements, parameters, or design choices are ambiguous, do not guess or decide by yourself.
-> - Pause and prompt the user with clear questions or options before proceeding.
+### 1.4 No Mutating Git Commands
+- **NEVER run mutating git commands** (`git add`, `git commit`, `git push`, `git checkout`, `git reset`, `git rebase`, `git merge`, `git stash`, etc.) without explicit user permission.
+- **Read-only git commands only** (`git status`, `git diff`, `git log`, `git branch`). Leave all edits in the working tree for user review.
 
----
-
-## 🛑 DO NOT RUN DATABASE MIGRATIONS
-
-> [!CAUTION]
-> **NEVER run database migration commands.**
-> 
-> - Under **no circumstances** should agent tools execute `npm run prisma:migrate`, `npx prisma migrate dev`, `npx prisma migrate deploy`, or equivalent direct database DDL executions.
-> - Agents may update Prisma schema models in `prisma/models/*.prisma` and run `npm run prisma:generate` for TypeScript types, but applying migrations to the database must strictly be left to the user.
+### 1.5 Strict Repository Isolation
+- Backend and frontend are separate, independent repositories. **NEVER** create shared/root docs or agent files outside `backend/`.
 
 ---
 
-## 🚫 NO GIT WRITE ACTIONS (DO NOT RUN GIT ADD, COMMIT, PUSH)
-
-> [!CAUTION]
-> **NEVER stage, commit, or push git changes without explicit user permission.**
-> 
-> - Under **no circumstances** should agent tools run `git add`, `git commit`, `git push`, `git checkout`, `git reset`, `git rebase`, `git merge`, or any other mutating git command unless the user explicitly requests it.
-> - **Read-only git commands only**: Commands such as `git status`, `git diff`, and `git log` are permitted for reviewing and inspecting changes.
-> - Always leave staging (`git add`), committing, and pushing entirely to the user.
-
----
-
-## 📁 Repository Structure
+## 2. Project Structure
 
 ```text
 backend/
-├── prisma/                        # Modular Prisma ORM definitions
-│   ├── migrations/                # Database migrations
-│   ├── models/                    # 1 schema model per file (*.prisma, includes messageAttachments, conversationToolCalls)
-│   ├── schema.prisma              # Datasource & client generator
-│   └── seed.ts                    # Admin user & default models seed
+├── prisma/
+│   ├── migrations/                     # Committed SQL migrations
+│   ├── models/                         # One Prisma model per file (*.prisma)
+│   │   ├── agentFields.prisma          # Dynamic input fields for agents
+│   │   ├── agents.prisma               # AI agents with isolated system prompts
+│   │   ├── conversationMessages.prisma # Message tree (parentId, isError, feedback)
+│   │   ├── conversationShare.prisma    # Sharing (RESTRICTED, PUBLIC, SPECIFIC_USER)
+│   │   ├── conversationToolCalls.prisma# Tool execution audit logs
+│   │   ├── conversations.prisma        # Chat threads (with agentId & agentSubmittedDetails)
+│   │   ├── messageAttachments.prisma   # File metadata & extracted text
+│   │   ├── models.prisma               # AI models catalog
+│   │   ├── providers.prisma            # AI providers (OpenAI, Gemini) & rolling quotas
+│   │   ├── refreshToken.prisma         # JWT refresh tokens
+│   │   ├── session.prisma              # Active user sessions
+│   │   ├── tokenUsage.prisma           # Token consumption per message
+│   │   ├── tools.prisma                # Tool categories (e.g., Job Search)
+│   │   └── user.prisma                 # Users & roles (USER, ADMIN)
+│   ├── schema.prisma                   # Datasource & client generator
+│   └── seed.ts                         # Seeds admin user, AI models, and tools
 ├── src/
-│   ├── config/                    # env.ts, prisma.ts, passport.ts, upload.ts
-│   ├── controllers/               # Express request handlers (wrapped in asyncHandler)
-│   ├── middlewares/               # auth, admin, captcha, error, validate middlewares
-│   ├── modules/                   # Zod request validation schemas
-│   ├── routes/                    # Express route definitions
-│   ├── services/                  # Business logic (ai, auth, conversation, provider, recaptcha, user)
-│   ├── types/                     # TypeScript type definitions
-│   ├── utils/                     # ai-tools, cryptoUtils, file-parser, jwt, logger, mail, password
-│   ├── app.ts                     # Express app & pipeline
-│   └── server.ts                  # Server entrypoint
+│   ├── config/
+│   │   ├── app.config.ts               # Central non-sensitive config & publicConfig export
+│   │   ├── env.ts                      # Validated environment secrets & ports
+│   │   ├── passport.ts                 # Passport.js Google OAuth2 strategy
+│   │   ├── prisma.ts                   # PrismaClient singleton
+│   │   ├── redis.ts                    # ioredis client for stream pub/sub & state
+│   │   └── upload.ts                   # Multer disk storage & upload limits
+│   ├── controllers/                    # Express handlers (wrapped in asyncHandler)
+│   │   ├── agent.controller.ts         # Agent CRUD, status, field types
+│   │   ├── auth.controller.ts          # Register, login, logout, verify, password reset
+│   │   ├── config.controller.ts        # GET /config public config
+│   │   ├── conversation.controller.ts  # Stream chat, retry, stop, SSE, share, feedback
+│   │   ├── provider.controller.ts      # Providers, rolling limits, model sync, KPIs
+│   │   ├── tool.controller.ts          # Tool CRUD & status
+│   │   └── user.controller.ts          # Profile, password change, admin user management
+│   ├── middlewares/                    # auth, admin, captcha, error, validate
+│   ├── modules/                        # Zod validation schemas (*.schema.ts)
+│   ├── routes/                         # Express route definitions
+│   ├── services/                       # Business logic & DB orchestration
+│   │   ├── ai.service.ts               # Unified OpenAI/Gemini completion & stream engine
+│   │   ├── auth.service.ts             # Auth lifecycle, hashing, tokens
+│   │   ├── conversation.service.ts     # History, tree branching, sharing, attachments
+│   │   ├── provider.service.ts         # Provider CRUD, cascading quotas, analytics
+│   │   ├── recaptcha.service.ts        # Google reCAPTCHA v3 verification
+│   │   ├── stream.service.ts           # streamPubSubService & streamService lifecycle
+│   │   ├── tool.service.ts             # Tool & agent management
+│   │   └── user.service.ts             # User queries & profile updates
+│   ├── types/                          # All shared TypeScript interfaces & types
+│   │   ├── ai.types.ts                 # AI options, tool definitions, search items
+│   │   ├── common.types.ts             # Config, geo context, JWT, reCAPTCHA types
+│   │   ├── conversation.types.ts       # saveMessage & saveToolExecutions inputs
+│   │   ├── file-parser.types.ts        # File parsing & IAiFileParser types
+│   │   ├── provider.types.ts           # TokenUsageResult
+│   │   ├── stream.types.ts             # StreamChatProps & ExecuteBackgroundStreamParams
+│   │   └── token.types.ts              # Token estimation types
+│   ├── utils/
+│   │   ├── agent-validator.ts          # Dynamic agent field & file validation
+│   │   ├── ai-tools.ts                 # Web search (Tavily/Jina/DDG) & attachment tools
+│   │   ├── api-error.ts                # Operational ApiError class
+│   │   ├── api-response.ts             # Standard sendResponse helper
+│   │   ├── cryptoUtils.ts              # AES-256-GCM encryption/decryption
+│   │   ├── file-parser.ts              # PDF/DOCX/XLSX/text extraction & Vision OCR
+│   │   ├── geo-context.ts              # Timezone & location prompt grounding
+│   │   ├── jwt.ts                      # Access/refresh JWT helpers
+│   │   ├── logger.ts                   # Winston structured logger
+│   │   ├── request.ts                  # Shared requireUser, parsePositiveIntParam, isAbortLikeError
+│   │   └── token-calculator.ts         # Fallback completion token estimator
+│   ├── app.ts                          # Express app setup (CORS, Helmet, rate limit, routes)
+│   └── server.ts                       # Cluster primary/worker entrypoint & graceful shutdown
 ├── .agents/
-│   ├── rules/                     # no-env.md, ask-clarification.md, no-migrations.md
-│   └── skills/ai-agent-backend/   # Backend architecture skill
-├── .env.example                   # Canonical environment template
-├── package.json                   # Dependencies and scripts
-└── tsconfig.json                  # TypeScript compiler options
+│   └── rules/                          # Repository rule files (ask-clarification, no-env, no-git-actions, no-migrations)
+├── .env.example                        # Canonical environment template
+├── package.json
+└── tsconfig.json
 ```
 
 ---
 
-## 🛠️ Architecture Conventions & Rules
+## 3. Streaming & Execution Workflow
 
-1. **AI Engine & Tools (`src/services/ai.service.ts`)**:
-   - Unified `openai` SDK client for both OpenAI and Google Gemini (`https://generativelanguage.googleapis.com/v1beta/openai/`).
-   - Tools must always use `type: "function"` with schema `{ name, description, parameters }`. Never pass raw string types like `"web_search"`.
-   - Autonomous web search (`src/utils/ai-tools.ts`) implements a 3-tier resilient fallback: Tavily API $\rightarrow$ Jina AI (`https://s.jina.ai/{query}`) $\rightarrow$ DuckDuckGo scraper. Never throw on missing keys.
-2. **Document & Image Processing (`src/utils/file-parser.ts`, `src/utils/ai-tools.ts`, `src/services/ai.service.ts`)**:
-   - `extractFileContent` extracts and sanitizes text from PDF, DOCX, and plain text/code files with filename deduplication.
-   - Large files (>100k characters) receive an outline preview with attachment tools (`search_attachment`, `read_attachment_section`) injected for deep retrieval.
-   - Secure vision OCR for images: verifies magic bytes (PNG, JPEG, WEBP), limits dimensions (max 16k x 16k), and scans for script payloads. OCR execution is managed in `AiService.parseImageWithVision()` using `Provider.visionModel`.
-   - Tool calls (search, OCR, titles) and failures are audited in `conversationToolCalls` (`toolType`, `toolRequest`, `toolResponse`, `isError`).
-   - Failed AI turns are recorded with `isError: true` on `conversationMessages` and excluded from history retrieval.
-   - Newly uploaded files on disk are pruned if errors occur prior to streaming start. Editing any message recursively deletes all descendant message turns.
-3. **Conversation Sharing**:
-   - `ConversationShareType` supports `RESTRICTED` (default, private), `PUBLIC`, and `SPECIFIC_USER`.
-   - Public read endpoints (`/shared/conversation/*`) are whitelisted in `auth.middleware.ts` without returning 401.
-4. **Authentication & Security**:
-   - Google OAuth2 uses Passport.js stateless JWT token flow. Callback sets HttpOnly refresh cookie and redirects to `/auth/google/callback?token=${accessToken}` without leaking personal data in query parameters.
-   - Accounts created via Google OAuth can dynamically set a password via "Create Password" flow (omitting `oldPassword`).
-   - Google reCAPTCHA v3 (`verifyCaptcha` middleware) protects `/auth/login`, `/auth/register`, `/auth/forgot-password`, and `/auth/reset-password`.
-   - User-supplied API keys must be encrypted with AES-256 (`cryptoUtils.ts`) before saving.
-5. **Controllers & Errors**:
-   - Every controller handler must be wrapped in `asyncHandler`.
-   - Use `ApiError` for throwing operational errors and `ApiResponse` for standard responses.
-   - Validate incoming payloads with Zod schemas in `src/modules/`.
-6. **Strict Repository Isolation**:
-   - Backend and frontend are separate, independent repositories. NEVER create common/root README files or agent files outside `backend/`.
-7. **Centralized Application Configuration**:
-   - Non-sensitive application configuration lives in `src/config/app.config.ts`. The `.env` file and `src/config/env.ts` are strictly reserved for sensitive secrets, credentials, API keys, and ports.
-   - `GET /config` is a public (whitelisted) endpoint exposing `publicConfig` (`appName`, `upload`, `agent`) for dynamic frontend hydration.
-8. **AI Agent Tools**:
-   - Tools and Agents are defined in `tools.prisma`, `agents.prisma`, and `agentFields.prisma`. Minimum 1 and maximum 5 dynamic input fields are permitted per agent (`appConfig.agent.maxDynamicFields = 5`).
-   - `GET /tool` returns lightweight metadata; detailed fields and system prompt are fetched on demand via `GET /agent/:id`.
-   - Dynamic field types are derived directly from Prisma `@prisma/client` DB enum `AgentFieldType`. Duplicate field keys are strictly disallowed.
-   - Agent updates use ID-based diffing/upserting to update existing fields without deleting and recreating all fields.
-   - Agent thumbnails are served publicly via `/uploads/agent` with `Cross-Origin-Resource-Policy: cross-origin`. Dynamic file uploads enforce a 5MB limit. Thumbnail removal is supported upon update.
-   - Agent `systemPrompt` is prepended internally as raw system context in `AiService` (no template tags) and must **NEVER** be exposed in client responses or conversation history.
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Frontend Client
+    participant Ctrl as conversation.controller.ts
+    participant SS as stream.service.ts
+    participant Redis as Redis Pub/Sub
+    participant AI as ai.service.ts
+    participant Tool as ai-tools.ts
+    participant DB as PostgreSQL (Prisma)
+
+    Client->>Ctrl: POST /conversation/generate-stream (or /retry-stream)
+    Ctrl->>SS: prepareStreamChat(...)
+    SS->>DB: Validate model/quotas, parse files concurrently, save USER message
+    SS->>Redis: initStreamInRedis (status="streaming")
+    SS-->>Ctrl: { conversationId, conversationMessage }
+    Ctrl-->>Client: HTTP 200 { conversationId, isStreaming: true, messageId }
+
+    par Background AI Execution
+        SS->>AI: stream(options, signal)
+        opt Tool Call (web_search / attachment)
+            AI->>Tool: execute(args, signal)
+            Tool-->>AI: Tool result
+            AI->>DB: Save TOOL execution record
+        end
+        AI-->>SS: Stream chunks (onChunk)
+        SS->>Redis: appendStreamChunk -> publish { type: "stream", text }
+        SS->>DB: Save ASSISTANT message & token usage, finalizeStreamInRedis("done")
+    and Live SSE Subscription
+        Client->>Ctrl: GET /conversation/stream/:id (EventSource)
+        Ctrl->>Redis: Subscribe to stream:pubsub:{id} & replay stream:data:{id}
+        Redis-->>Ctrl: Replay + live chunks / end / stopped / error
+        Ctrl-->>Client: SSE frames
+    end
+```
 
 ---
 
-## 🧪 Verification Standard
+## 4. Architecture & Coding Guidelines
 
-Before concluding any work, run the production build to ensure 0 TypeScript compilation errors:
+### 4.1 TypeScript & Code Organization
+- **Centralized Types (`src/types/`)**: Place all shared interfaces and types in `src/types/*.types.ts`—never define reusable interfaces inline in services, controllers, or utilities.
+- **DRY Pattern**: Reuse shared helpers (`requireUser`, `parsePositiveIntParam`, `isAbortLikeError` in `src/utils/request.ts`; `isRedisAvailable`, `logPipelineErrors`, `abortLocalStream` in `stream.service.ts`; `buildMaxTokensParam` and `handleExecutionError` in `ai.service.ts`; `loadAttachmentText` in `ai-tools.ts`; `verifySpecificUserAccess` in `conversation.service.ts`).
+- **Controllers**: Wrap every handler in `asyncHandler`, validate inputs with Zod schemas in `src/modules/`, throw `ApiError` for operational errors, and respond via `sendResponse`.
+
+### 4.2 User-Friendly Error Handling & Security
+- **Sanitized Error Messages**: Never expose raw database, Redis, SDK, stack trace, internal ID, or provider billing details to clients.
+  - `formatStreamError` (`stream.service.ts`) and `AiService.errorHandling` (`ai.service.ts`) must map internal failures to simple, user-friendly messages.
+- **Authorization & Ownership**:
+  - Verify conversation ownership in `stopStream`, `getStreamStatus`, and `getActiveStreams`.
+  - Keep `/shared/*` routes behind `authenticate` middleware as mounted in `src/routes/index.ts`.
+- **Privacy-Hardened Logging**: Never log full message arrays (system prompts or extracted file text), file paths, user IDs, or API keys. Use `logger.warn` for aborts and `logger.error` for genuine failures.
+- **Encryption**: Encrypt provider/user API keys with AES-256 (`cryptoUtils.ts`) before persistence.
+
+### 4.3 AI Engine, Tools & File Processing
+- **Unified `AiService`**: Both OpenAI and Google Gemini use the `openai` SDK (`baseUrl` for Gemini). Always register tools with `type: "function"`.
+- **Web Search Fallback (`ai-tools.ts`)**: 3-tier fallback: Tavily API → Jina AI (`https://s.jina.ai/{query}`) → DuckDuckGo scraper. Never throw on missing search keys.
+- **Multimodal File Parsing (`file-parser.ts`, `ai.service.ts`)**:
+  - Extracts PDF, DOCX, XLSX/XLS, Markdown, and plain text/code; scanned PDFs with zero text fall back to `extractJpegImagesFromPdf` + Vision OCR.
+  - Large files (>100k chars) provide an outline preview and attach `search_attachment` / `read_attachment_section`.
+  - `parseFileWithAi` runs inside retry loops with exponential backoff for 408/429/503 errors.
+- **AI Tools & Dynamic Agents**:
+  - Tools and agents are defined in `tools.prisma`, `agents.prisma`, and `agentFields.prisma` (1–5 dynamic fields per agent, `appConfig.agent.maxDynamicFields = 5`).
+  - Agent `systemPrompt` is injected server-side in `AiService` and **never** exposed in API responses or history.
+
+### 4.4 Streaming, Rollback & Cluster Lifecycle
+- **Two-Phase Safe Rollback (`stream.service.ts`)**: Edits/retries soft-delete old descendants (`status: "INACTIVE"`, `deletedAt`) and defer deleting old disk attachments until AI tokens start streaming. Pre-stream aborts restore prior turns and clean up newly uploaded unparsed files.
+- **End-to-End `AbortSignal`**: Propagated through `prepareStreamChat` → `file-parser` → `AiService.parseFileWithAi` and `executeBackgroundStream` → `ai-tools` (`AbortSignal.any([signal, timeout])`).
+- **Listener Cleanup & Graceful Shutdown**: Always detach `req`/`res` abort listeners in `finally` blocks (`conversation.controller.ts`). On `SIGINT`/`SIGTERM`, `server.ts` closes HTTP servers and disconnects both Prisma and Redis (`redisClient.quit()`).
+- **Cluster & Multi-Instance**: `ENABLE_CLUSTER=true` forks workers with self-healing on exit and distributes `STOP_STREAM` via Cluster IPC + Redis Pub/Sub (`streamPubSubService`).
+
+### 4.5 Provider Token Quota Windows
+- **Rolling Windows**: Hourly (`maxHourlyTokens`), Daily (`maxDailyTokens`), and Monthly (`maxMonthlyTokens`).
+- **Validation (`provider.schema.ts`)**: At least one limit is required; enforces `Hourly <= Daily <= Monthly`, `Daily <= Hourly * 24`, and `Monthly <= Daily * 30` (or `Hourly * 24 * 30` when Daily is omitted).
+- **Cascading Fallback (`provider.service.ts`)**: Setting Monthly with empty Daily/Hourly cascades Monthly down to empty windows; setting Daily with empty Hourly cascades Daily to Hourly.
+
+---
+
+## 5. Verification Standard
+
+Before concluding any task, verify TypeScript and the production build:
 
 ```bash
-# Node environment path helper
 export PATH="/home/mkk/.nvm/versions/node/$(ls /home/mkk/.nvm/versions/node 2>/dev/null | tail -n 1)/bin:$PATH"
-
-# Build verification
-npm run build
+npx tsc --noEmit && npm run build
 ```

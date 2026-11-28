@@ -7,6 +7,8 @@ import routes from "./routes";
 import cookieParser from "cookie-parser";
 import { errorMiddleware } from "./middlewares/error.middleware";
 import rateLimit from "express-rate-limit";
+import { prisma } from "./config/prisma";
+import { redisClient } from "./config/redis";
 
 const app = express();
 
@@ -51,10 +53,18 @@ app.use(
 
 app.use(morgan("dev"));
 
-app.get("/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-  });
+app.get("/health", async (req, res) => {
+  try {
+    // Verify both DB and Redis connections internally without exposing server internals
+    await Promise.all([
+      prisma.$queryRaw`SELECT 1`,
+      redisClient.ping(),
+    ]);
+
+    return res.status(200).json({ status: "ok" });
+  } catch (err: any) {
+    return res.status(503).json({ status: "error" });
+  }
 });
 
 const staticOptions = {

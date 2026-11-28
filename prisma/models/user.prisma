@@ -30,7 +30,6 @@ model User {
 
   refreshTokens        RefreshToken[]
   sessions             Session[]
-  apiTokens            ApiToken[]
   conversations        Conversation[]
   conversationMessages ConversationMessages[]
   tokenUsages          TokenUsage[]

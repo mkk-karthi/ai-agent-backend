@@ -1,12 +1,5 @@
 import { AgentFieldType } from "@prisma/client";
-
-export interface AgentFieldTypeConfig {
-  value: AgentFieldType;
-  label: string;
-  desc: string;
-  isFileType: boolean;
-  allowedExtensions?: string[];
-}
+import type { AgentFieldTypeConfig } from "../types/common.types";
 
 export const appConfig = {
   appName: "MKK Agent",
@@ -24,10 +17,20 @@ export const appConfig = {
     maxHistoryMessages: 40,
   },
 
+  stream: {
+    redisStopChannel: "stream:stop:broadcast",
+    dataKeyPrefix: "stream:data:",
+    statusKeyPrefix: "stream:status:",
+    pubsubChannelPrefix: "stream:pubsub:",
+    ttlSeconds: 600, // 10 minutes
+    activeTtlSeconds: 3600, // 1 hour
+  },
+
   ai: {
     maxToolLoopTimes: 10,
     defaultTemperature: 0.7,
     defaultMaxTokens: 4096,
+    parserMaxTokens: 16384, // Max tokens for parsing files within 5MB upload limit
     retryBaseDelayMs: 1000,
   },
 
@@ -46,6 +49,11 @@ export const appConfig = {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "text/plain",
         "text/markdown",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+        "application/excel",
+        "application/x-excel",
+        "application/x-msexcel",
       ],
       IMAGE: ["image/png", "image/jpeg", "image/jpg", "image/webp"],
       OTHER: [
@@ -60,7 +68,7 @@ export const appConfig = {
       ],
     },
     allowedExtensions: {
-      DOC: [".pdf", ".doc", ".docx", ".txt", ".md"],
+      DOC: [".pdf", ".doc", ".docx", ".txt", ".md", ".xlsx", ".xls"],
       IMAGE: [".png", ".jpg", ".jpeg", ".webp"],
       OTHER: [".csv", ".json", ".xml", ".html", ".css", ".js", ".ts", ".py", ".sql", ".sh"],
     },
@@ -87,9 +95,9 @@ export const appConfig = {
       [AgentFieldType.DOCUMENT]: {
         value: AgentFieldType.DOCUMENT,
         label: "Document Upload",
-        desc: "PDF, DOC, DOCX, TXT (Max 5MB)",
+        desc: "PDF, DOC, DOCX, TXT, Excel (Max 5MB)",
         isFileType: true,
-        allowedExtensions: [".pdf", ".doc", ".docx", ".txt", ".md"],
+        allowedExtensions: [".pdf", ".doc", ".docx", ".txt", ".md", ".xlsx", ".xls"],
       },
       [AgentFieldType.IMAGE]: {
         value: AgentFieldType.IMAGE,
@@ -109,6 +117,8 @@ export const appConfig = {
           ".docx",
           ".txt",
           ".md",
+          ".xlsx",
+          ".xls",
           ".png",
           ".jpg",
           ".jpeg",
@@ -156,5 +166,9 @@ export const publicConfig = {
     fieldTypes: appConfig.agent.fieldTypes,
     fieldTypeConfigs: appConfig.agent.fieldTypeConfigs,
     fieldTypeList: appConfig.agent.fieldTypeList,
+  },
+  ai: {
+    defaultTemperature: appConfig.ai.defaultTemperature,
+    defaultMaxTokens: appConfig.ai.defaultMaxTokens,
   },
 };

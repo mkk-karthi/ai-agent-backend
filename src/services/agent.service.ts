@@ -52,8 +52,8 @@ export const agentService = {
         description: true,
         toolId: true,
         status: true,
-        // System prompt is ONLY exposed to admin!
-        ...(isAdmin ? { systemPrompt: true } : {}),
+        // System prompt and AI settings are ONLY exposed to admin!
+        ...(isAdmin ? { systemPrompt: true, temperature: true, maxTokens: true } : {}),
         tool: {
           select: {
             id: true,
@@ -107,8 +107,8 @@ export const agentService = {
         description: true,
         toolId: true,
         status: true,
-        // System prompt is ONLY exposed to admin!
-        ...(isAdmin ? { systemPrompt: true } : {}),
+        // System prompt and AI settings are ONLY exposed to admin!
+        ...(isAdmin ? { systemPrompt: true, temperature: true, maxTokens: true } : {}),
         tool: {
           select: {
             id: true,
@@ -163,6 +163,8 @@ export const agentService = {
             thumbnailImage: thumbnailPath,
             description: input.description,
             systemPrompt: input.systemPrompt,
+            temperature: input.temperature ?? 0.7,
+            maxTokens: input.maxTokens ?? appConfig.ai.defaultMaxTokens,
             toolId: input.toolId,
             status: input.status,
             inputFields: {
@@ -327,6 +329,8 @@ export const agentService = {
             thumbnailImage: thumbnailPath,
             ...(input.description !== undefined ? { description: input.description } : {}),
             ...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {}),
+            ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+            ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
             ...(input.status ? { status: input.status } : {}),
           },
           include: {

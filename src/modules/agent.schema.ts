@@ -118,6 +118,19 @@ export const createAgentSchema = z.object({
     .transform((v) => v.trim()),
   toolId: z.coerce.number().int().positive("A valid Tool ID is required"),
   status: z.enum(Status).default(Status.ACTIVE),
+  temperature: z.coerce
+    .number()
+    .min(0.1, "Temperature must be between 0.1 and 1.0")
+    .max(1.0, "Temperature must be between 0.1 and 1.0")
+    .default(0.7)
+    .optional(),
+  maxTokens: z.coerce
+    .number()
+    .int()
+    .min(1, "Max tokens must be at least 1")
+    .max(32768)
+    .default(appConfig.ai.defaultMaxTokens)
+    .optional(),
   inputFields: inputFieldsParser,
 });
 
@@ -135,6 +148,17 @@ export const updateAgentSchema = z.object({
     .string()
     .min(1, "System prompt cannot be empty")
     .transform((v) => v.trim())
+    .optional(),
+  temperature: z.coerce
+    .number()
+    .min(0.1, "Temperature must be between 0.1 and 1.0")
+    .max(1.0, "Temperature must be between 0.1 and 1.0")
+    .optional(),
+  maxTokens: z.coerce
+    .number()
+    .int()
+    .min(1, "Max tokens must be at least 1")
+    .max(32768)
     .optional(),
   toolId: z.coerce.number().int().positive().optional(),
   status: z.enum(Status).optional(),

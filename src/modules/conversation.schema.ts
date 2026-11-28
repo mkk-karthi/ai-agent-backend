@@ -1,6 +1,6 @@
 import z from "zod";
 import { prisma } from "../config/prisma";
-import { ConversationShareType } from "@prisma/client";
+import { ConversationShareType, FeedbackType } from "@prisma/client";
 
 export const createConversationSchema = z.object({
   modelId: z.coerce.number().refine(async (val) => {
@@ -151,7 +151,7 @@ export const updateConversationSchema = z
       .optional(),
     isPinned: z.boolean().optional(),
   })
-  .refine((data) => Object.values(data).some((val) => val !== undefined), {
+  .refine((data) => Object.values(data).some((val) => val !== undefined && val !== null), {
     message: "At least one field must be provided for update",
   });
 
@@ -184,8 +184,18 @@ export const conversationShareSchema = z
     }
   });
 
+export const messageFeedbackSchema = z.object({
+  feedback: z.enum(FeedbackType).nullable(),
+});
+
+export const stopStreamSchema = z.object({
+  conversationId: z.string().min(1, "Conversation id is required"),
+});
+
 export type createConversationInput = z.infer<typeof createConversationSchema>;
 export type chatInput = z.infer<typeof chatSchema>;
 export type retryChatInput = z.infer<typeof retryChatSchema>;
 export type updateConversationInput = z.infer<typeof updateConversationSchema>;
 export type conversationShareInput = z.infer<typeof conversationShareSchema>;
+export type messageFeedbackInput = z.infer<typeof messageFeedbackSchema>;
+export type stopStreamInput = z.infer<typeof stopStreamSchema>;

@@ -1,14 +1,6 @@
 import { env } from "../config/env";
+import type { RecaptchaVerifyResponse } from "../types/common.types";
 import logger from "../utils/logger";
-
-interface RecaptchaVerifyResponse {
-  success: boolean;
-  score?: number;
-  action?: string;
-  challenge_ts?: string;
-  hostname?: string;
-  "error-codes"?: string[];
-}
 
 export const recaptchaService = {
   async verifyRecaptchaToken(

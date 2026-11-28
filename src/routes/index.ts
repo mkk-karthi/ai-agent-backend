@@ -3,7 +3,6 @@ import authRouter from "./auth.route";
 import { authenticate } from "../middlewares/auth.middleware";
 import userRouter from "./user.route";
 import conversationRouter from "./conversation.route";
-import tokenRouter from "./token.route";
 import providerRouter from "./provider.route";
 import toolRouter from "./tool.route";
 import agentRouter from "./agent.route";
@@ -24,7 +23,6 @@ router.get("/test", async (req, res) => {
 router.use("/auth", authRouter);
 router.use("/user", authenticate, userRouter);
 router.use("/conversation", authenticate, conversationRouter);
-router.use("/token", authenticate, tokenRouter);
 router.use("/provider", authenticate, providerRouter);
 router.use("/tool", authenticate, toolRouter);
 router.use("/agent", authenticate, agentRouter);
@@ -46,6 +44,5 @@ router.get(
   authenticate,
   asyncHandler(conversationController.downloadAttachment),
 );
-
 
 export default router;

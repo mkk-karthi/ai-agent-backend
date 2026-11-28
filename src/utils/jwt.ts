@@ -1,10 +1,7 @@
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
 import { appConfig } from "../config/app.config";
-
-export interface TokenPayload {
-  userId: string;
-}
+import type { TokenPayload } from "../types/common.types";
 
 export const generateAccessToken = (payload: TokenPayload): string => {
   return jwt.sign(payload, env.JWT_ACCESS_SECRET, {

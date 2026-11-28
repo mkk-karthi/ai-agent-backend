@@ -23,3 +23,4 @@ uploads/
 tests/**/*.js
 tests/**/*.js.map
 tests/**/*.d.ts
+.env.test

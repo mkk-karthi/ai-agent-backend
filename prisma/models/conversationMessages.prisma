@@ -11,6 +11,11 @@ enum ConversationStatus {
   DRAFT
 }
 
+enum FeedbackType {
+  HELPFUL
+  UNHELPFUL
+}
+
 model ConversationMessages {
   id             String             @id @default(uuid()) @db.Uuid
   message        String             @db.Text
@@ -20,6 +25,7 @@ model ConversationMessages {
   providerId     Int
   modelId        Int
   status         ConversationStatus @default(ACTIVE)
+  feedback       FeedbackType?
   isError        Boolean            @default(false)
   createdAt      DateTime           @default(now())
   deletedAt      DateTime?
