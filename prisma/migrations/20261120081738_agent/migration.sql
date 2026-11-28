@@ -1,3 +1,0 @@
--- AlterTable
-ALTER TABLE "agents" ADD COLUMN     "maxTokens" INTEGER DEFAULT 4096,
-ADD COLUMN     "temperature" DOUBLE PRECISION DEFAULT 0.7;
