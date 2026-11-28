@@ -24,6 +24,10 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   GOOGLE_CALLBACK_URL: z.string().url(),
 
+  GITHUB_CLIENT_ID: z.string().optional().default(""),
+  GITHUB_CLIENT_SECRET: z.string().optional().default(""),
+  GITHUB_CALLBACK_URL: z.string().url().optional().default("http://localhost:8000/api/auth/github/callback"),
+
   RECAPTCHA_SECRET_KEY: z.string().optional().default(""),
   RECAPTCHA_SCORE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.5),
 

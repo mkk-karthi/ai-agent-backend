@@ -4,6 +4,7 @@ import { verifyAccessToken } from "../utils/jwt";
 import logger from "../utils/logger";
 import { prisma } from "../config/prisma";
 import { appConfig } from "../config/app.config";
+import { redisStore } from "../utils/redis-store";
 
 declare global {
   namespace Express {
@@ -67,9 +68,24 @@ export const authenticate: RequestHandler = async (req, res, next) => {
   try {
     const payload = verifyAccessToken(token);
 
-    const user = await prisma.user.findFirst({
-      where: { id: payload.userId },
-    });
+    let user = await redisStore.get<{ id: string; role: string; status: string }>(
+      appConfig.redis.keys.userAuth(payload.userId),
+      { optional: true },
+    );
+    if (!user) {
+      user = await prisma.user.findFirst({
+        where: { id: payload.userId },
+        select: { id: true, role: true, status: true },
+      });
+      if (user) {
+        await redisStore.set(
+          appConfig.redis.keys.userAuth(user.id),
+          user,
+          appConfig.redis.cacheTtlSeconds.userAuth,
+          { optional: true },
+        );
+      }
+    }
 
     if (!user) {
       if (whitelisted) return next();

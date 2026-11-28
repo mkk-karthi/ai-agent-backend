@@ -4,6 +4,8 @@ import type { changePasswordInput, updateUserinput } from "../modules/user.schem
 import { comparePassword, hashPassword } from "../utils/password";
 import { ApiError } from "../utils/api-error";
 import type { PaginationType } from "../modules/common.schema";
+import { appConfig } from "../config/app.config";
+import { redisStore } from "../utils/redis-store";
 
 export const RoleValueMap = Object.keys(Role).reduce(
   (acc, key, index) => {
@@ -102,6 +104,7 @@ export const userService = {
           createdAt: true,
         },
       });
+      await redisStore.del(appConfig.redis.keys.userAuth(id), { optional: true });
       return updateUser;
     }
     return {};

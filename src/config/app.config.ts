@@ -26,6 +26,21 @@ export const appConfig = {
     activeTtlSeconds: 3600, // 1 hour
   },
 
+  redis: {
+    cacheTtlSeconds: {
+      providers: 300, // 5 minutes
+      userAuth: 300, // 5 minutes
+    },
+    keys: {
+      providersActive: "cache:providers:active",
+      providersAdmin: "cache:providers:admin",
+      userAuth: (userId: string) => `cache:user:${userId}`,
+      verifyEmailSession: (userId: string) => `session:verifyEmail:${userId}`,
+      resetPasswordSession: (userId: string) => `session:resetPassword:${userId}`,
+      refreshToken: (userId: string, tokenHash: string) => `refresh_token:${userId}:${tokenHash}`,
+    },
+  },
+
   ai: {
     maxToolLoopTimes: 10,
     defaultTemperature: 0.7,
@@ -150,6 +165,10 @@ export const appConfig = {
   security: {
     encryptionAlgorithm: "aes-256-gcm" as const,
     whitelistPaths: ["/test", "/health", "/auth", "/shared", "/config"],
+    rateLimit: {
+      windowMs: 60 * 1000,
+      max: 60,
+    },
   },
 };
 

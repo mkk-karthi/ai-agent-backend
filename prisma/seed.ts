@@ -51,6 +51,23 @@ const main = async () => {
     select: { id: true },
   });
 
+  await prisma.provider.upsert({
+    where: {
+      id: 3,
+    },
+    update: {
+      baseUrl: "https://api.groq.com/openai/v1",
+      visionModel: "qwen/qwen3.8-27b",
+    },
+    create: {
+      name: "groq",
+      status: "INACTIVE",
+      baseUrl: "https://api.groq.com/openai/v1",
+      visionModel: "qwen/qwen3.8-27b",
+    },
+    select: { id: true },
+  });
+
   // Seed Job Search Tool & Agents
   await seedJobSearchTool(prisma);
 

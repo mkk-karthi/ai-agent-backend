@@ -63,30 +63,29 @@ export const authController = {
     sendResponse(res, 200, {}, "Password updated");
   },
 
-  async googleCallback(req: Request, res: Response) {
-    // req.user is populated by Passport after successful Google OAuth
-    const googleUser = req.user as { id: string } | undefined;
+  async oauthCallback(req: Request, res: Response) {
+    const provider = String(req.params.provider || "oauth").toLowerCase();
+    const oauthUser = req.user as { id: string } | undefined;
 
-    if (!googleUser?.id) {
-      return res.redirect(`${env.FRONTEND_URL}/auth/login?error=google_failed`);
+    if (!oauthUser?.id) {
+      return res.redirect(`${env.FRONTEND_URL}/auth/login?error=${provider}_failed`);
     }
 
-    const data = await authService.googleLogin(googleUser.id);
+    const data = await authService.oauthLogin(oauthUser.id);
 
-    // Set the refresh token as an httpOnly cookie (same pattern as regular login)
     res.cookie("refresh-token", data.refreshToken, {
       httpOnly: true,
-      secure: false,
+      secure: env.NODE_ENV === "production",
       sameSite: "lax",
       maxAge: parseInt(appConfig.auth.jwtRefreshExpiresIn) * 24 * 60 * 60 * 1000,
     });
 
-    // Pass access token to the frontend via redirect query params (do not expose user in URL)
     const params = new URLSearchParams({
       token: data.accessToken,
+      provider,
     });
 
-    return res.redirect(`${env.FRONTEND_URL}/auth/google/callback?${params.toString()}`);
+    return res.redirect(`${env.FRONTEND_URL}/auth/oauth/callback?${params.toString()}`);
   },
 };
 

@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from "express";
+import { Router } from "express";
 import { validate } from "../middlewares/validate.middleware";
 import {
   forgotPasswordSchema,
@@ -11,6 +11,7 @@ import { authController } from "../controllers/auth.controller";
 import { userController } from "../controllers/user.controller";
 import { authenticate } from "../middlewares/auth.middleware";
 import passport from "../config/passport";
+import { env } from "../config/env";
 import { verifyCaptcha } from "../middlewares/captcha.middleware";
 
 const authRouter = Router();
@@ -48,19 +49,58 @@ authRouter.post(
   asyncHandler(authController.resetPassword),
 );
 
-// Google OAuth2 routes
-authRouter.get(
-  "/google",
-  passport.authenticate("google", { scope: ["profile", "email"], session: false }),
-);
+type OAuthProviderKey = "google" | "github";
+
+const OAUTH_PROVIDERS: Record<OAuthProviderKey, { scope: string[]; isConfigured: () => boolean }> =
+  {
+    google: {
+      scope: ["profile", "email"],
+      isConfigured: () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    },
+    github: {
+      scope: ["user:email"],
+      isConfigured: () => Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
+    },
+  };
+
+const isOAuthProvider = (value: string): value is OAuthProviderKey =>
+  Object.keys(OAUTH_PROVIDERS).some((key) => key === value);
+
+// Unified OAuth2 routes (/auth/google, /auth/github and their callbacks)
+authRouter.get("/:provider", (req, res, next) => {
+  const provider = String(req.params.provider || "").toLowerCase();
+  if (!isOAuthProvider(provider)) return next();
+
+  const config = OAUTH_PROVIDERS[provider];
+  if (!config.isConfigured()) {
+    return res.redirect(`${env.FRONTEND_URL}/auth/login?error=${provider}_not_configured`);
+  }
+  return passport.authenticate(provider, { scope: config.scope, session: false })(req, res, next);
+});
 
 authRouter.get(
-  "/google/callback",
-  passport.authenticate("google", {
-    session: false,
-    failureRedirect: "/auth/login?error=google_failed",
-  }),
-  asyncHandler(authController.googleCallback),
+  "/:provider/callback",
+  (req, res, next) => {
+    const provider = String(req.params.provider || "").toLowerCase();
+    if (!isOAuthProvider(provider)) return next();
+
+    const config = OAUTH_PROVIDERS[provider];
+    if (!config.isConfigured()) {
+      return res.redirect(`${env.FRONTEND_URL}/auth/login?error=${provider}_not_configured`);
+    }
+    return passport.authenticate(
+      provider,
+      { session: false },
+      (err: unknown, user: { id: string; role?: string } | false | undefined) => {
+        if (err || !user) {
+          return res.redirect(`${env.FRONTEND_URL}/auth/login?error=${provider}_failed`);
+        }
+        req.user = user;
+        return next();
+      },
+    )(req, res, next);
+  },
+  asyncHandler(authController.oauthCallback),
 );
 
 export default authRouter;

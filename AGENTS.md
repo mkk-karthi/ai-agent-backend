@@ -41,9 +41,7 @@ backend/
 │   │   ├── conversations.prisma        # Chat threads (with agentId & agentSubmittedDetails)
 │   │   ├── messageAttachments.prisma   # File metadata & extracted text
 │   │   ├── models.prisma               # AI models catalog
-│   │   ├── providers.prisma            # AI providers (OpenAI, Gemini) & rolling quotas
-│   │   ├── refreshToken.prisma         # JWT refresh tokens
-│   │   ├── session.prisma              # Active user sessions
+│   │   ├── providers.prisma            # AI providers (OpenAI, Gemini, Groq) & rolling quotas
 │   │   ├── tokenUsage.prisma           # Token consumption per message
 │   │   ├── tools.prisma                # Tool categories (e.g., Job Search)
 │   │   └── user.prisma                 # Users & roles (USER, ADMIN)
@@ -53,7 +51,7 @@ backend/
 │   ├── config/
 │   │   ├── app.config.ts               # Central non-sensitive config & publicConfig export
 │   │   ├── env.ts                      # Validated environment secrets & ports
-│   │   ├── passport.ts                 # Passport.js Google OAuth2 strategy
+│   │   ├── passport.ts                 # Passport.js Google & GitHub OAuth2 strategies
 │   │   ├── prisma.ts                   # PrismaClient singleton
 │   │   ├── redis.ts                    # ioredis client for stream pub/sub & state
 │   │   └── upload.ts                   # Multer disk storage & upload limits
@@ -96,6 +94,7 @@ backend/
 │   │   ├── jwt.ts                      # Access/refresh JWT helpers
 │   │   ├── logger.ts                   # Winston structured logger
 │   │   ├── mail.ts                     # Nodemailer transport & sendMail (HTML + optional plain text)
+│   │   ├── redis-store.ts              # Unified redisStore (get, set, del with optional cache fallback)
 │   │   ├── request.ts                  # Shared requireUser, parsePositiveIntParam, isAbortLikeError
 │   │   └── token-calculator.ts         # Fallback completion token estimator
 │   ├── app.ts                          # Express app setup (CORS, Helmet, rate limit, routes)
@@ -165,9 +164,16 @@ sequenceDiagram
 - **Privacy-Hardened Logging**: Never log full message arrays (system prompts or extracted file text), file paths, user IDs, or API keys. Use `logger.warn` for aborts and `logger.error` for genuine failures.
 - **Encryption**: Encrypt provider/user API keys with AES-256 (`cryptoUtils.ts`) before persistence.
 - **OTP Emails (`auth.service.ts`, `mail.ts`)**: Keep password-reset OTP emails compatible with Gmail's automatic code extraction (`Your OTP for ... password reset` subject, contiguous `${otp}` digits with no inner whitespace, table-based HTML, and a matching plain-text `text` part).
+- **Redis Store, Caching & Rate Limiting (`redis-store.ts`, `app.config.ts`, `app.ts`)**:
+  - Centralize Redis keys, cache TTLs (`appConfig.redis`), OAuth scopes (`appConfig.auth.oauthScopes`), Groq exclusions (`appConfig.ai.groqExcludedModels`), and rate-limit settings (`appConfig.security.rateLimit`) in `src/config/app.config.ts`.
+  - Use `redisStore.get/set/del` with `{ optional: true }` for non-critical caches (`providersActive`, `providersAdmin`, `userAuth`) and default strict mode for required session/OTP/refresh-token keys.
+  - Use `rate-limit-redis` with `passOnStoreError: true` in `app.ts` for cluster-wide rate limiting with graceful fallback.
+- **Unified OAuth2 (`passport.ts`, `auth.route.ts`, `auth.controller.ts`)**:
+  - Register Google and GitHub (`passport-github2`) strategies using `findOrCreateOAuthUser` (linking by verified email).
+  - Route both providers through `GET /auth/:provider` and `GET /auth/:provider/callback` (`oauthCallback`), redirecting errors to `${env.FRONTEND_URL}/auth/login?error=${provider}_failed`.
 
 ### 4.3 AI Engine, Tools & File Processing
-- **Unified `AiService`**: Both OpenAI and Google Gemini use the `openai` SDK (`baseUrl` for Gemini). Always register tools with `type: "function"`.
+- **Unified `AiService`**: OpenAI, Google Gemini, and Groq (`https://api.groq.com/openai/v1`) all use the `openai` SDK (`baseUrl` for Gemini/Groq). Always register tools with `type: "function"`. Filter Groq non-chat models in `provider.service.ts` via `appConfig.ai.groqExcludedModels`.
 - **Web Search Fallback (`ai-tools.ts`)**: 3-tier fallback: Tavily API → Jina AI (`https://s.jina.ai/{query}`) → DuckDuckGo scraper. Never throw on missing search keys.
 - **Multimodal File Parsing (`file-parser.ts`, `ai.service.ts`)**:
   - Extracts PDF, DOCX, XLSX/XLS, Markdown, and plain text/code; scanned PDFs with zero text fall back to `extractJpegImagesFromPdf` + Vision OCR.

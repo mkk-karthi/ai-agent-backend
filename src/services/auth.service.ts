@@ -14,6 +14,10 @@ import { decryption, encryption, generateOtp, hashToken } from "../utils/cryptoU
 import { Role, type User } from "@prisma/client";
 import { sendMail } from "../utils/mail";
 import logger from "../utils/logger";
+import { redisStore } from "../utils/redis-store";
+
+const getRefreshTokenTtlSeconds = (): number =>
+  parseInt(appConfig.auth.jwtRefreshExpiresIn, 10) * 24 * 60 * 60;
 
 export const RoleValueMap: Record<Role, number> = {
   [Role.ADMIN]: 1,
@@ -85,13 +89,17 @@ export const authService = {
     const accessToken = generateAccessToken({ userId: user.id });
     const refreshToken = generateRefreshToken({ userId: user.id });
     const refershTokenHash = hashToken(refreshToken);
-    const refershTokenExpiry = new Date(
-      Date.now() + parseInt(appConfig.auth.jwtRefreshExpiresIn) * 24 * 60 * 60 * 1000,
-    );
 
-    await prisma.refreshToken.create({
-      data: { token: refershTokenHash, userId: user.id, expiredAt: refershTokenExpiry },
-    });
+    await redisStore.set(
+      appConfig.redis.keys.refreshToken(user.id, refershTokenHash),
+      true,
+      getRefreshTokenTtlSeconds(),
+    );
+    await redisStore.set(
+      appConfig.redis.keys.userAuth(user.id),
+      { id: user.id, role: user.role, status: user.status },
+      appConfig.redis.cacheTtlSeconds.userAuth,
+    );
 
     return {
       user: {
@@ -122,11 +130,11 @@ export const authService = {
 
     const refershTokenHash = hashToken(refreshToken);
 
-    const storedToken = await prisma.refreshToken.findFirst({
-      where: { userId: payload.userId, token: refershTokenHash, revokedAt: null },
-    });
+    const hasToken = await redisStore.get<boolean>(
+      appConfig.redis.keys.refreshToken(payload.userId, refershTokenHash),
+    );
 
-    if (!storedToken) {
+    if (!hasToken) {
       throw new ApiError(400, "Token revoked");
     }
 
@@ -163,40 +171,28 @@ export const authService = {
 
     const refershTokenHash = hashToken(refreshToken);
 
-    const storedToken = await prisma.refreshToken.findFirst({
-      where: { userId: payload.userId, token: refershTokenHash, revokedAt: null },
-    });
+    const tokenKey = appConfig.redis.keys.refreshToken(payload.userId, refershTokenHash);
+    const hasToken = await redisStore.get<boolean>(tokenKey);
 
-    if (!storedToken) {
+    if (!hasToken) {
       // throw new ApiError(400, "Token revoked");
       logger.warn("Token revoked");
       return;
     }
 
-    await prisma.refreshToken.update({
-      where: { id: storedToken.id },
-      data: { revokedAt: new Date() },
-    });
+    await redisStore.del(tokenKey);
   },
 
   async generateVeifyEmailToken(userId: string) {
     const user = await prisma.user.findFirst({ where: { id: userId } });
     if (!user) throw new ApiError(400, "User not found");
 
-    await prisma.session.updateMany({
-      data: { expiredAt: new Date() },
-      where: { key: "verifyEmailToken", userId },
-    });
-
     const verificationToken = encryption(user.email);
-    await prisma.session.create({
-      data: {
-        key: "verifyEmailToken",
-        value: verificationToken,
-        expiredAt: new Date(Date.now() + appConfig.auth.verifyMailExpiresIn * 60 * 1000),
-        userId,
-      },
-    });
+    await redisStore.set(
+      appConfig.redis.keys.verifyEmailSession(userId),
+      verificationToken,
+      appConfig.auth.verifyMailExpiresIn * 60,
+    );
 
     const VerifyUrl = `${env.FRONTEND_URL}/auth/verify-email/${verificationToken}`;
     const mailContent = `<div style="font-family: Arial, sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto;">
@@ -229,14 +225,11 @@ export const authService = {
       throw new ApiError(400, "Invalid Token");
     }
 
-    const session = await prisma.session.findFirst({
-      where: { key: "verifyEmailToken", value: token, userId: user.id },
-    });
+    const verifyKey = appConfig.redis.keys.verifyEmailSession(user.id);
+    const storedToken = await redisStore.get<string>(verifyKey);
 
-    if (!session) {
-      throw new ApiError(400, "Invalid Token");
-    } else if (!session.expiredAt || session.expiredAt < new Date()) {
-      throw new ApiError(400, "Token expired");
+    if (!storedToken || storedToken !== token) {
+      throw new ApiError(400, "Invalid or expired Token");
     }
 
     await prisma.user.update({
@@ -244,10 +237,8 @@ export const authService = {
       where: { id: user.id },
     });
 
-    await prisma.session.update({
-      data: { expiredAt: new Date() },
-      where: { id: session.id },
-    });
+    await redisStore.del(verifyKey);
+    await redisStore.del(appConfig.redis.keys.userAuth(user.id), { optional: true });
   },
 
   async forgotPassword(input: forgotPasswordInput) {
@@ -258,21 +249,14 @@ export const authService = {
       logger.warn("Email not found");
       return;
     }
-    await prisma.session.updateMany({
-      data: { expiredAt: new Date() },
-      where: { key: "resetPassword", userId: user.id },
-    });
 
     const otp = generateOtp(6);
     const hashOtp = hashToken(otp);
-    await prisma.session.create({
-      data: {
-        key: "resetPassword",
-        value: hashOtp,
-        expiredAt: new Date(Date.now() + appConfig.auth.resetPasswordExpiresIn * 60 * 1000),
-        userId: user.id,
-      },
-    });
+    await redisStore.set(
+      appConfig.redis.keys.resetPasswordSession(user.id),
+      hashOtp,
+      appConfig.auth.resetPasswordExpiresIn * 60,
+    );
     const mailContent = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -348,18 +332,11 @@ export const authService = {
     }
 
     const hashOtp = hashToken(input.otp);
+    const resetKey = appConfig.redis.keys.resetPasswordSession(user.id);
 
-    const session = await prisma.session.findFirst({
-      where: {
-        key: "resetPassword",
-        value: hashOtp,
-        userId: user.id,
-      },
-    });
-    if (!session) {
-      throw new ApiError(400, "OTP invalid");
-    } else if (!session.expiredAt || session.expiredAt < new Date()) {
-      throw new ApiError(400, "OTP expired");
+    const storedOtp = await redisStore.get<string>(resetKey);
+    if (!storedOtp || storedOtp !== hashOtp) {
+      throw new ApiError(400, "OTP invalid or expired");
     }
 
     const verify = await comparePassword(input.password, user.password ?? "");
@@ -371,13 +348,10 @@ export const authService = {
     const passwordHash = await hashPassword(input.password);
     await prisma.user.update({ data: { password: passwordHash }, where: { id: user.id } });
 
-    await prisma.session.update({
-      data: { expiredAt: new Date() },
-      where: { id: session.id },
-    });
+    await redisStore.del(resetKey);
   },
 
-  async googleLogin(userId: string) {
+  async oauthLogin(userId: string) {
     const user = await prisma.user.findFirst({ where: { id: userId } });
     if (!user) throw new ApiError(400, "User not found");
 
@@ -386,13 +360,12 @@ export const authService = {
     const accessToken = generateAccessToken({ userId: user.id });
     const refreshToken = generateRefreshToken({ userId: user.id });
     const refreshTokenHash = hashToken(refreshToken);
-    const refreshTokenExpiry = new Date(
-      Date.now() + parseInt(appConfig.auth.jwtRefreshExpiresIn) * 24 * 60 * 60 * 1000,
-    );
 
-    await prisma.refreshToken.create({
-      data: { token: refreshTokenHash, userId: user.id, expiredAt: refreshTokenExpiry },
-    });
+    await redisStore.set(
+      appConfig.redis.keys.refreshToken(user.id, refreshTokenHash),
+      true,
+      getRefreshTokenTtlSeconds(),
+    );
 
     return {
       user: {

@@ -1,6 +1,7 @@
 enum AuthProvider {
   LOCAL
   GOOGLE
+  GITHUB
 }
 
 enum Role {
@@ -28,8 +29,6 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  refreshTokens        RefreshToken[]
-  sessions             Session[]
   conversations        Conversation[]
   conversationMessages ConversationMessages[]
   tokenUsages          TokenUsage[]

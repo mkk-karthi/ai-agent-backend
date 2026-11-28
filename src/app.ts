@@ -7,8 +7,10 @@ import routes from "./routes";
 import cookieParser from "cookie-parser";
 import { errorMiddleware } from "./middlewares/error.middleware";
 import rateLimit from "express-rate-limit";
+import { RedisStore, type RedisReply } from "rate-limit-redis";
 import { prisma } from "./config/prisma";
 import { redisClient } from "./config/redis";
+import { appConfig } from "./config/app.config";
 
 const app = express();
 
@@ -44,9 +46,14 @@ app.use(cookieParser());
 
 app.use(
   rateLimit({
-    windowMs: 60 * 1000,
-    max: 60,
+    windowMs: appConfig.security.rateLimit.windowMs,
+    max: appConfig.security.rateLimit.max,
     statusCode: 429,
+    passOnStoreError: true,
+    store: new RedisStore({
+      sendCommand: (...args: string[]) =>
+        redisClient.call(...(args as [string, ...string[]])) as Promise<RedisReply>,
+    }),
     message: { success: false, code: 429, message: "Too Many Requests" },
   }),
 );

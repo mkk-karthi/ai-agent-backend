@@ -247,9 +247,7 @@ export class AiService {
       maxTokens ??
       (this.providerId === 1 ? appConfig.ai.parserMaxTokens : appConfig.ai.defaultMaxTokens);
 
-    return this.providerId === 2
-      ? { max_completion_tokens: resolved }
-      : { max_tokens: resolved };
+    return this.providerId === 2 ? { max_completion_tokens: resolved } : { max_tokens: resolved };
   }
 
   private async handleExecutionError(params: {
@@ -293,8 +291,7 @@ export class AiService {
     }
 
     const finalError =
-      thrownError ??
-      (error instanceof ApiError ? error : new ApiError(500, fallbackMessage));
+      thrownError ?? (error instanceof ApiError ? error : new ApiError(500, fallbackMessage));
 
     const errorMessage = finalError instanceof Error ? finalError.message : fallbackMessage;
 
@@ -440,11 +437,7 @@ export class AiService {
           logger.warn(`Timeout error (408). Retrying in Attempt ${attempt}/${maxRetries}`);
           return { retry: true, delayMs };
         }
-        throw new ApiError(
-          408,
-          "The request timed out. Please try again.",
-          "TIMEOUT",
-        );
+        throw new ApiError(408, "The request timed out. Please try again.", "TIMEOUT");
       }
 
       // Rate Limits & Quota Exceeded (429)
@@ -532,7 +525,11 @@ export class AiService {
           );
         }
 
-        throw new ApiError(400, "Unable to process your request. Please check your input and try again.", "INVALID_REQUEST");
+        throw new ApiError(
+          400,
+          "Unable to process your request. Please check your input and try again.",
+          "INVALID_REQUEST",
+        );
       }
 
       // Server Errors (500, 502, 503, 504)

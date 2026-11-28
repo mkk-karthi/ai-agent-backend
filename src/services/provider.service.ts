@@ -5,9 +5,17 @@ import type { TokenUsageResult } from "../types/provider.types";
 import { decryption, encryption } from "../utils/cryptoUtils";
 import { ApiError } from "../utils/api-error";
 import { AiService } from "./ai.service";
+import { appConfig } from "../config/app.config";
+import { redisStore } from "../utils/redis-store";
 
 export const providerService = {
   async getProviders(isAdmin = false) {
+    const cacheKey = isAdmin
+      ? appConfig.redis.keys.providersAdmin
+      : appConfig.redis.keys.providersActive;
+    const cached = await redisStore.get<unknown[]>(cacheKey, { optional: true });
+    if (cached) return cached;
+
     const providers = await prisma.provider.findMany({
       where: {
         deletedAt: null,
@@ -39,15 +47,18 @@ export const providerService = {
       },
     });
 
-    if (isAdmin) {
-      return providers.map((p) => ({
-        ...p,
-        hasToken: Boolean(p.token),
-        token: null,
-      }));
-    } else {
-      return providers;
-    }
+    const result = isAdmin
+      ? providers.map((p) => ({
+          ...p,
+          hasToken: Boolean(p.token),
+          token: null,
+        }))
+      : providers;
+
+    await redisStore.set(cacheKey, result, appConfig.redis.cacheTtlSeconds.providers, {
+      optional: true,
+    });
+    return result;
   },
 
   async getProviderLimits(userId: string) {
@@ -124,6 +135,10 @@ export const providerService = {
     if (!model) throw new ApiError(400, "Invalid Id");
 
     await prisma.model.update({ where: { id }, data: { status } });
+    await redisStore.del(
+      [appConfig.redis.keys.providersActive, appConfig.redis.keys.providersAdmin],
+      { optional: true },
+    );
   },
 
   async updateProvider(id: number, input: updateProviderInput) {
@@ -169,13 +184,18 @@ export const providerService = {
         where: { id },
         data: update,
       });
+      await redisStore.del(
+        [appConfig.redis.keys.providersActive, appConfig.redis.keys.providersAdmin],
+        { optional: true },
+      );
     }
   },
 
   async syncModels(id: number) {
     const provider = await prisma.provider.findUnique({ where: { id } });
     if (!provider) throw new ApiError(404, "Provider not found.");
-    if (!provider.token) throw new ApiError(400, "Please add a valid API key before syncing models.");
+    if (!provider.token)
+      throw new ApiError(400, "Please add a valid API key before syncing models.");
     if (provider.status !== "ACTIVE") {
       throw new ApiError(400, "Please activate the provider before syncing models.");
     }
@@ -233,6 +253,15 @@ export const providerService = {
             name.includes("o4"))
         ) {
           continue;
+        } else if (
+          provider.name.toLowerCase() === "groq" &&
+          (name.includes("llama-guard") ||
+            name.includes("prompt-guard") ||
+            name.includes("playai-tts") ||
+            name.includes("orpheus") ||
+            name.includes("canopylabs"))
+        ) {
+          continue;
         }
 
         if (name.includes("video") || name.includes("omni") || name.includes("sora")) {
@@ -264,7 +293,10 @@ export const providerService = {
           const modelKey = model.id.replace(/^models\//, "");
           matchedKeys.add(modelKey);
           const existModel = existingMap.get(modelKey);
-          const modelName = (model as { display_name?: string }).display_name || model.id;
+          const modelName =
+            (model as { name?: string }).name ||
+            (model as { display_name?: string }).display_name ||
+            model.id;
 
           if (existModel) {
             // Restore deletedAt to null if returned by provider catalog and keep status
@@ -303,6 +335,10 @@ export const providerService = {
           });
         }
       }
+      await redisStore.del(
+        [appConfig.redis.keys.providersActive, appConfig.redis.keys.providersAdmin],
+        { optional: true },
+      );
     }
   },
 

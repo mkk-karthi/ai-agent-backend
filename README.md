@@ -53,7 +53,7 @@ It powers user accounts, real-time streaming conversations, file processing, and
 - ⚡ **Live Streaming Responses (SSE)**: Streams AI answers word-by-word directly to the user as they are generated.
 - 🕒 **Timezone & Location Awareness**: Automatically provides the AI with the user's current date, time, and location so answers are always accurate and up-to-date.
 - 🌐 **Automatic Web Search**: When a prompt requires current information, the AI searches the internet on the fly (supporting Tavily, Jina AI, and DuckDuckGo fallback).
-- 🤖 **Multiple AI Providers**: Switch between OpenAI (GPT-4o) and Google Gemini (Gemini 2.5/2.0 Flash) through one unified interface.
+- 🤖 **Multiple AI Providers**: Switch between OpenAI (GPT-4o), Google Gemini (Gemini 2.5/2.0 Flash), and Groq (`openai/v1`) through one unified interface.
 - 🧰 **AI Tools & Specialized Agents**: Group specialized agents under tools (e.g., "Job Search" $\rightarrow$ "Tailor CV", "Interview Prep"). Each agent supports dynamic input fields (text, select options, document and image uploads up to 5MB), configurable AI parameters (`temperature` 0.1–1.0, `maxTokens` up to model limits), and isolated custom system prompts.
 - 🌳 **Smart Chat Memory & Non-Destructive Branching**: Saves conversation history with tree branching. Editing an earlier message non-destructively marks previous message turns as inactive and branches cleanly without losing context.
 - 📎 **Unified Multimodal File & Vision OCR Parsing**:
@@ -67,10 +67,11 @@ It powers user accounts, real-time streaming conversations, file processing, and
   - **Restricted (Default)**: Private to the conversation owner.
   - **Public**: Anyone with the link can view the conversation in read-only mode.
   - **Specific Users**: Only designated email addresses can access the chat.
-- 🔑 **Google Sign-In & Email Authentication**:
-  - One-click Google OAuth2 sign-in.
+- 🔑 **Google & GitHub Sign-In + Email Authentication**:
+  - One-click Google and GitHub OAuth2 sign-in (`GET /auth/:provider`, `GET /auth/:provider/callback`) with automatic error redirects.
   - Email and password signup with Gmail-compatible OTP password reset emails (table-based HTML + plain-text part for automatic Gmail "Copy code" highlighting).
-  - Google users can create a password anytime.
+  - Short-lived OTPs, verification tokens, and refresh tokens are stored in Redis with automatic TTL expiration.
+  - OAuth users can create a password anytime.
 - 🛡️ **Bot Protection (reCAPTCHA v3)**: Protects login, registration, and password reset endpoints from automated bots.
 - 🪙 **Token Usage Tracking & Rolling Quotas**: Counts prompt and completion tokens for every message turn with configurable Hourly, Daily, and Monthly rolling limit windows evaluated in Redis and PostgreSQL with strict validation and cascading fallback defaults.
 - ⚡ **Node.js Cluster Mode & Cross-Worker IPC**: Multi-core cluster mode with automatic process self-healing and IPC message forwarding for actions like stop-streaming across worker instances.
@@ -87,8 +88,9 @@ It powers user accounts, real-time streaming conversations, file processing, and
 | **Node.js & Express.js 5**  | Web Server     | Fast, lightweight, and modern API framework           |
 | **TypeScript**              | Language       | Type-safe code that catches bugs early                |
 | **PostgreSQL & Prisma ORM** | Database       | Reliable data storage with type-safe schema and migrations |
-| **OpenAI SDK**              | AI Engine      | Unified client for both OpenAI and Google Gemini APIs |
-| **Passport.js**             | Authentication | Clean Google OAuth2 authentication                    |
+| **OpenAI SDK**              | AI Engine      | Unified client for OpenAI, Google Gemini, and Groq APIs |
+| **Redis (`ioredis`)**       | Cache & Auth   | Stores OTPs, refresh tokens, provider/user caches, SSE pub/sub, and distributed rate limits |
+| **Passport.js**             | Authentication | Google and GitHub OAuth2 authentication               |
 | **Zod**                     | Validation     | Validates all incoming request data                   |
 | **bcrypt & crypto**         | Security       | Secure password hashing and AES-256 key encryption    |
 | **reCAPTCHA v3**            | Anti-Bot       | Invisible score-based bot protection                  |
@@ -110,9 +112,7 @@ backend/
 │   │   ├── conversations.prisma # Chat sessions with agent association
 │   │   ├── messageAttachments.prisma   # File attachments and extracted text
 │   │   ├── models.prisma        # AI models catalog
-│   │   ├── providers.prisma     # AI providers (OpenAI, Gemini)
-│   │   ├── refreshToken.prisma  # JWT refresh tokens
-│   │   ├── session.prisma       # Active user sessions
+│   │   ├── providers.prisma     # AI providers (OpenAI, Gemini, Groq)
 │   │   ├── tokenUsage.prisma    # Token usage per message
 │   │   ├── tools.prisma         # Tool categories (e.g., Job Search)
 │   │   └── user.prisma          # User accounts and roles (USER, ADMIN)
@@ -318,8 +318,8 @@ npm start
 | **Auth**          | `POST /auth/register`                        | Register a new account (protected with reCAPTCHA)                          |
 |                   | `POST /auth/login`                           | Log in with email and password                                             |
 |                   | `POST /auth/logout`                          | Log out and clear cookies                                                  |
-|                   | `GET /auth/google`                           | Initiate Google OAuth2 login                                               |
-|                   | `GET /auth/google/callback`                  | Google OAuth2 redirect callback                                            |
+|                   | `GET /auth/:provider`                        | Initiate OAuth2 login (`google` or `github`)                               |
+|                   | `GET /auth/:provider/callback`               | OAuth2 redirect callback (`google` or `github`)                            |
 |                   | `POST /auth/forgot-password`                 | Request password reset email                                               |
 |                   | `POST /auth/reset-password`                  | Complete password reset with OTP                                           |
 | **Conversations** | `POST /conversation/create`                  | Create a new conversation session                                          |
