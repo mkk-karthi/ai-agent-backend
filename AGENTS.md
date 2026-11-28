@@ -95,6 +95,7 @@ backend/
 │   │   ├── geo-context.ts              # Timezone & location prompt grounding
 │   │   ├── jwt.ts                      # Access/refresh JWT helpers
 │   │   ├── logger.ts                   # Winston structured logger
+│   │   ├── mail.ts                     # Nodemailer transport & sendMail (HTML + optional plain text)
 │   │   ├── request.ts                  # Shared requireUser, parsePositiveIntParam, isAbortLikeError
 │   │   └── token-calculator.ts         # Fallback completion token estimator
 │   ├── app.ts                          # Express app setup (CORS, Helmet, rate limit, routes)
@@ -163,6 +164,7 @@ sequenceDiagram
   - Keep `/shared/*` routes behind `authenticate` middleware as mounted in `src/routes/index.ts`.
 - **Privacy-Hardened Logging**: Never log full message arrays (system prompts or extracted file text), file paths, user IDs, or API keys. Use `logger.warn` for aborts and `logger.error` for genuine failures.
 - **Encryption**: Encrypt provider/user API keys with AES-256 (`cryptoUtils.ts`) before persistence.
+- **OTP Emails (`auth.service.ts`, `mail.ts`)**: Keep password-reset OTP emails compatible with Gmail's automatic code extraction (`Your OTP for ... password reset` subject, contiguous `${otp}` digits with no inner whitespace, table-based HTML, and a matching plain-text `text` part).
 
 ### 4.3 AI Engine, Tools & File Processing
 - **Unified `AiService`**: Both OpenAI and Google Gemini use the `openai` SDK (`baseUrl` for Gemini). Always register tools with `type: "function"`.

@@ -14,13 +14,14 @@ export const transport = nodemailer.createTransport({
   },
 });
 
-export const sendMail = async (to: string, subject: string, content: string) => {
+export const sendMail = async (to: string, subject: string, content: string, text?: string) => {
   logger.error("Mail sending:", to, subject);
   try {
     const info = await transport.sendMail({
       from: env.MAIL_FROM_ADDRESS,
       to,
       subject,
+      ...(text ? { text } : {}),
       html: content,
     });
   } catch (error) {

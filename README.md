@@ -53,7 +53,7 @@ It powers user accounts, real-time streaming conversations, file processing, and
 - ⚡ **Live Streaming Responses (SSE)**: Streams AI answers word-by-word directly to the user as they are generated.
 - 🕒 **Timezone & Location Awareness**: Automatically provides the AI with the user's current date, time, and location so answers are always accurate and up-to-date.
 - 🌐 **Automatic Web Search**: When a prompt requires current information, the AI searches the internet on the fly (supporting Tavily, Jina AI, and DuckDuckGo fallback).
-- 🤖 **Multiple AI Providers**: Seamlessly switches between OpenAI (GPT-4o) and Google Gemini (Gemini 2.5/2.0 Flash) with a unified interface.
+- 🤖 **Multiple AI Providers**: Switch between OpenAI (GPT-4o) and Google Gemini (Gemini 2.5/2.0 Flash) through one unified interface.
 - 🧰 **AI Tools & Specialized Agents**: Group specialized agents under tools (e.g., "Job Search" $\rightarrow$ "Tailor CV", "Interview Prep"). Each agent supports dynamic input fields (text, select options, document and image uploads up to 5MB), configurable AI parameters (`temperature` 0.1–1.0, `maxTokens` up to model limits), and isolated custom system prompts.
 - 🌳 **Smart Chat Memory & Non-Destructive Branching**: Saves conversation history with tree branching. Editing an earlier message non-destructively marks previous message turns as inactive and branches cleanly without losing context.
 - 📎 **Unified Multimodal File & Vision OCR Parsing**:
@@ -69,8 +69,8 @@ It powers user accounts, real-time streaming conversations, file processing, and
   - **Specific Users**: Only designated email addresses can access the chat.
 - 🔑 **Google Sign-In & Email Authentication**:
   - One-click Google OAuth2 sign-in.
-  - Traditional email and password signup.
-  - Google users can optionally create a password anytime.
+  - Email and password signup with Gmail-compatible OTP password reset emails (table-based HTML + plain-text part for automatic Gmail "Copy code" highlighting).
+  - Google users can create a password anytime.
 - 🛡️ **Bot Protection (reCAPTCHA v3)**: Protects login, registration, and password reset endpoints from automated bots.
 - 🪙 **Token Usage Tracking & Rolling Quotas**: Counts prompt and completion tokens for every message turn with configurable Hourly, Daily, and Monthly rolling limit windows evaluated in Redis and PostgreSQL with strict validation and cascading fallback defaults.
 - ⚡ **Node.js Cluster Mode & Cross-Worker IPC**: Multi-core cluster mode with automatic process self-healing and IPC message forwarding for actions like stop-streaming across worker instances.

@@ -273,20 +273,71 @@ export const authService = {
         userId: user.id,
       },
     });
-    const mailContent = `<div style="font-family: Arial, sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto;">
-      <p>Hi ${user.firstName},</p>
-      <p>Use the following One-Time Password (OTP) to complete your password reset request. This code is confidential and should not be shared. </p>
-      <div style="text-align:center;">
-        <strong style=" background-color: #f0f7fc; border: 1px dashed #3498db; border-radius: 6px; padding: 15px 30px; letter-spacing: 5px; font-size: 28px; font-family: monospace; display: inline-block;">
-          ${otp}
-        </strong>
-      </div>
-      <p>This OTP is valid for the next ${appConfig.auth.resetPasswordExpiresIn} minutes. If you did not request this change, please secure your account immediately. </p>
-      <br>
-      <p>Thanks,</p>
-      <p>The ${appConfig.appName} Team</p>
-    </div>`;
-    return await sendMail(user.email, "Reset your password", mailContent);
+    const mailContent = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+</head>
+<body style="margin: 0; padding: 0; background-color: #f8f9fa; font-family: 'Google Sans', Roboto, Arial, sans-serif; color: #202124;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8f9fa; padding: 32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 520px; background-color: #ffffff; border: 1px solid #dadce0; border-radius: 8px; overflow: hidden;">
+          <tr>
+            <td style="padding: 24px 32px 18px 32px; border-bottom: 1px solid #dadce0; text-align: center;">
+              <span style="font-size: 22px; font-weight: 500; color: #1a73e8; letter-spacing: -0.2px;">${appConfig.appName}</span>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 28px 32px;">
+              <h1 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 400; color: #202124; text-align: center;">
+                Verification code
+              </h1>
+              <p style="margin: 0 0 12px 0; font-size: 14px; line-height: 22px; color: #3c4043;">
+                Hi ${user.firstName},
+              </p>
+              <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 22px; color: #3c4043;">
+                We received a request to reset the password for your ${appConfig.appName} account (<strong>${user.email}</strong>). Your One-Time Password (OTP) is:
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 24px 0;">
+                <tr>
+                  <td align="center">
+                    <div style="display: inline-block; background-color: #f1f3f4; border-radius: 8px; padding: 16px 28px; font-family: 'Roboto Mono', Consolas, monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #202124;">${otp}</div>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin: 0 0 12px 0; font-size: 13px; line-height: 20px; color: #5f6368;">
+                This OTP is valid for <strong>${appConfig.auth.resetPasswordExpiresIn} minutes</strong>. For your security, never share this code with anyone.
+              </p>
+              <p style="margin: 0; font-size: 13px; line-height: 20px; color: #5f6368;">
+                If you didn't request this password reset, you can safely ignore this email.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 18px 32px; background-color: #f8f9fa; border-top: 1px solid #dadce0; text-align: center;">
+              <p style="margin: 0 0 4px 0; font-size: 12px; color: #5f6368;">
+                The ${appConfig.appName} Team
+              </p>
+              <p style="margin: 0; font-size: 11px; color: #80868b;">
+                This is an automated message, please do not reply.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+    const textContent = `Hi ${user.firstName},\n\nYour One-Time Password (OTP) for ${appConfig.appName} password reset is: ${otp}\n\nThis OTP is valid for ${appConfig.auth.resetPasswordExpiresIn} minutes. Do not share this code with anyone.\n\nIf you didn't request this password reset, you can safely ignore this email.\n\nThe ${appConfig.appName} Team`;
+    return await sendMail(
+      user.email,
+      `Your OTP for ${appConfig.appName} password reset`,
+      mailContent,
+      textContent,
+    );
   },
 
   async resetPassword(input: resetPasswordInput) {
