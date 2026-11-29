@@ -1,0 +1,356 @@
+{
+  "/api/provider": {
+    "get": {
+      "tags": ["Providers & Analytics"],
+      "summary": "List AI providers and models",
+      "description": "Returns active providers and models for regular users, or full provider configurations for admins.",
+      "security": [{ "BearerAuth": [] }],
+      "responses": {
+        "200": {
+          "description": "Providers fetched successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/Provider" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/provider/limits": {
+    "get": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Get provider rolling token limits for current user",
+      "security": [{ "BearerAuth": [] }],
+      "responses": {
+        "200": {
+          "description": "Provider limits fetched successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/ProviderLimitItem" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/provider/token-usage": {
+    "get": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Get token usage series (Admin)",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "type",
+          "in": "query",
+          "required": true,
+          "schema": { "type": "string", "enum": ["day", "week"] }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "integer", "minimum": 1, "maximum": 10, "default": 4 }
+        },
+        {
+          "name": "userId",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "string", "format": "uuid" }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Token usage fetched successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/ChartPoint" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "403": { "$ref": "#/components/responses/Forbidden" }
+      }
+    }
+  },
+  "/api/provider/usage": {
+    "get": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Get token usage series alias (Admin)",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "type",
+          "in": "query",
+          "required": true,
+          "schema": { "type": "string", "enum": ["day", "week"] }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "integer", "minimum": 1, "maximum": 10, "default": 4 }
+        },
+        {
+          "name": "userId",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "string", "format": "uuid" }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Token usage fetched successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/ChartPoint" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "403": { "$ref": "#/components/responses/Forbidden" }
+      }
+    }
+  },
+  "/api/provider/provider-usage": {
+    "get": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Get usage breakdown for a provider (Admin)",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "providerId",
+          "in": "query",
+          "required": true,
+          "schema": { "type": "integer", "minimum": 1 }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Provider usage fetched successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/ProviderUsageData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "403": { "$ref": "#/components/responses/Forbidden" }
+      }
+    }
+  },
+  "/api/provider/model-usage": {
+    "get": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Get usage breakdown by model (Admin)",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "providerId",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "integer", "minimum": 1 }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Model usage fetched successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/ModelUsageItem" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "403": { "$ref": "#/components/responses/Forbidden" }
+      }
+    }
+  },
+  "/api/provider/dashboard-stats": {
+    "get": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Get admin dashboard KPIs",
+      "security": [{ "BearerAuth": [] }],
+      "responses": {
+        "200": {
+          "description": "Dashboard stats fetched successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/DashboardStatsData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "403": { "$ref": "#/components/responses/Forbidden" }
+      }
+    }
+  },
+  "/api/provider/model/{id}": {
+    "patch": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Update AI model status (Admin)",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/IntPathId" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/UpdateModelStatusRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Model updated successfully",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/VoidApiResponse" }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "403": { "$ref": "#/components/responses/Forbidden" }
+      }
+    }
+  },
+  "/api/provider/sync-model/{id}": {
+    "post": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Sync models from provider API (Admin)",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/IntPathId" }],
+      "responses": {
+        "200": {
+          "description": "Models synced successfully",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/VoidApiResponse" }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "403": { "$ref": "#/components/responses/Forbidden" }
+      }
+    }
+  },
+  "/api/provider/{id}": {
+    "put": {
+      "tags": ["Providers & Analytics"],
+      "summary": "Update provider API key, status, or rolling quotas (Admin)",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/IntPathId" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/UpdateProviderRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Provider updated successfully",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/VoidApiResponse" }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "403": { "$ref": "#/components/responses/Forbidden" }
+      }
+    }
+  }
+}

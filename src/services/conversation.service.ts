@@ -13,7 +13,10 @@ import logger from "../utils/logger";
 import { validateAgentSubmission } from "../utils/agent-validator";
 import type { SaveMessageInput, SaveToolExecutionsParams } from "../types/conversation.types";
 
-async function verifySpecificUserAccess(userId: string | undefined, allowedEmails?: string[] | null) {
+async function verifySpecificUserAccess(
+  userId: string | undefined,
+  allowedEmails?: string[] | null,
+) {
   if (!userId) {
     throw new ApiError(401, "Please sign in to access this conversation.");
   }
@@ -404,7 +407,6 @@ export const conversationService = {
           select: {
             id: true,
             originalName: true,
-            storedName: true,
             mimeType: true,
             size: true,
           },
@@ -688,10 +690,7 @@ export const conversationService = {
     return attachment;
   },
 
-  async saveMessage(
-    data: SaveMessageInput,
-    db: Prisma.TransactionClient | typeof prisma = prisma,
-  ) {
+  async saveMessage(data: SaveMessageInput, db: Prisma.TransactionClient | typeof prisma = prisma) {
     const createdMessage = await db.conversationMessages.create({
       data: {
         conversationId: data.conversationId,

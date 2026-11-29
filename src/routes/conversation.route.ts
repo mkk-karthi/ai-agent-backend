@@ -6,6 +6,7 @@ import {
   conversationShareSchema,
   createConversationSchema,
   messageFeedbackSchema,
+  pinConversationSchema,
   retryChatSchema,
   stopStreamSchema,
   updateConversationSchema,
@@ -58,7 +59,7 @@ conversationRouter.get(
 conversationRouter.get("/pin", asyncHandler(conversationController.pinnedConversations));
 conversationRouter.put(
   "/pin/:id",
-  validate(updateConversationSchema),
+  validate(pinConversationSchema),
   asyncHandler(conversationController.pinConversation),
 );
 conversationRouter.get(

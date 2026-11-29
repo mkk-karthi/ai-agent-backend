@@ -1,0 +1,679 @@
+{
+  "ApiResponse": {
+    "type": "object",
+    "required": ["success", "code"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "code": { "type": "integer", "example": 200 },
+      "message": { "type": "string", "example": "Operation successful" },
+      "data": {
+        "oneOf": [{ "type": "object" }, { "type": "array", "items": {} }, { "type": "null" }]
+      }
+    }
+  },
+  "VoidApiResponse": {
+    "type": "object",
+    "required": ["success", "code"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "code": { "type": "integer", "example": 200 },
+      "message": { "type": "string", "example": "Operation successful" }
+    }
+  },
+  "EmptyObject": {
+    "type": "object",
+    "additionalProperties": false,
+    "example": {}
+  },
+  "EmptyArray": {
+    "type": "array",
+    "items": {},
+    "maxItems": 0,
+    "example": []
+  },
+  "NullData": {
+    "type": "null",
+    "example": null
+  },
+  "ErrorResponse": {
+    "type": "object",
+    "required": ["success", "code", "message"],
+    "properties": {
+      "success": { "type": "boolean", "example": false },
+      "code": { "type": "integer", "example": 400 },
+      "message": { "type": "string", "example": "Validation failed" },
+      "errors": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          { "type": "array", "items": {} },
+          { "type": "null" }
+        ]
+      }
+    }
+  },
+  "StatusEnum": {
+    "type": "string",
+    "enum": ["ACTIVE", "INACTIVE"]
+  },
+  "UserRoleEnum": {
+    "type": "string",
+    "enum": ["ADMIN", "USER"]
+  },
+  "AuthProviderEnum": {
+    "type": "string",
+    "enum": ["LOCAL", "GOOGLE", "GITHUB"]
+  },
+  "ModelTypeEnum": {
+    "type": "string",
+    "enum": ["TEXT", "IMAGE", "VIDEO", "AUDIO"]
+  },
+  "AgentFieldTypeEnum": {
+    "type": "string",
+    "enum": ["SMALL_TEXT", "LONG_TEXT", "DOCUMENT", "IMAGE", "FILE", "SELECT"]
+  },
+  "AiRoleEnum": {
+    "type": "string",
+    "enum": ["SYSTEM", "ASSISTANT", "USER", "TOOL"]
+  },
+  "FeedbackTypeEnum": {
+    "type": "string",
+    "enum": ["HELPFUL", "UNHELPFUL"]
+  },
+  "ConversationShareTypeEnum": {
+    "type": "string",
+    "enum": ["RESTRICTED", "PUBLIC", "SPECIFIC_USER"]
+  },
+  "PaginationBody": {
+    "type": "object",
+    "properties": {
+      "page": { "type": "integer", "minimum": 0, "default": 0 },
+      "pageSize": { "type": "integer", "minimum": 1, "default": 10 },
+      "nextToken": { "type": "string", "default": "" },
+      "sorting": {
+        "type": "array",
+        "items": { "type": "object" }
+      },
+      "search": { "type": "string" }
+    }
+  },
+  "RegisterRequest": {
+    "type": "object",
+    "required": ["email", "password", "confirmPassword"],
+    "properties": {
+      "email": { "type": "string", "format": "email", "example": "user@example.com" },
+      "password": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 32,
+        "description": "8-32 chars with uppercase, lowercase, number, and special character",
+        "example": "StrongP@ss1"
+      },
+      "confirmPassword": { "type": "string", "example": "StrongP@ss1" },
+      "captchaToken": { "type": "string" }
+    }
+  },
+  "LoginRequest": {
+    "type": "object",
+    "required": ["email", "password"],
+    "properties": {
+      "email": { "type": "string", "format": "email", "example": "user@example.com" },
+      "password": { "type": "string", "minLength": 8, "maxLength": 32, "example": "StrongP@ss1" },
+      "captchaToken": { "type": "string" }
+    }
+  },
+  "ForgotPasswordRequest": {
+    "type": "object",
+    "required": ["email"],
+    "properties": {
+      "email": { "type": "string", "format": "email", "example": "user@example.com" },
+      "captchaToken": { "type": "string" }
+    }
+  },
+  "ResetPasswordRequest": {
+    "type": "object",
+    "required": ["email", "otp", "password", "confirmPassword"],
+    "properties": {
+      "email": { "type": "string", "format": "email", "example": "user@example.com" },
+      "otp": { "type": "string", "pattern": "^\\d{6}$", "example": "123456" },
+      "password": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 32,
+        "example": "NewStrongP@ss1"
+      },
+      "confirmPassword": { "type": "string", "example": "NewStrongP@ss1" },
+      "captchaToken": { "type": "string" }
+    }
+  },
+  "User": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "email": { "type": "string", "format": "email" },
+      "firstName": { "type": "string" },
+      "lastName": { "type": ["string", "null"] },
+      "avatar": { "type": ["string", "null"] },
+      "role": { "$ref": "#/components/schemas/UserRoleEnum" },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "authProvider": { "$ref": "#/components/schemas/AuthProviderEnum" },
+      "mailVerifiedAt": { "type": ["string", "null"], "format": "date-time" },
+      "createdAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "LoginResponseData": {
+    "type": "object",
+    "properties": {
+      "user": { "$ref": "#/components/schemas/User" },
+      "accessToken": { "type": "string" },
+      "refreshToken": { "type": "string" }
+    }
+  },
+  "UpdateUserRequest": {
+    "type": "object",
+    "properties": {
+      "firstName": { "type": "string", "minLength": 3, "maxLength": 50 },
+      "lastName": { "type": ["string", "null"], "minLength": 1, "maxLength": 50 },
+      "role": { "$ref": "#/components/schemas/UserRoleEnum" },
+      "status": { "$ref": "#/components/schemas/StatusEnum" }
+    }
+  },
+  "ChangePasswordRequest": {
+    "type": "object",
+    "required": ["password", "confirmPassword"],
+    "properties": {
+      "oldPassword": { "type": "string", "minLength": 8, "maxLength": 32 },
+      "password": { "type": "string", "minLength": 8, "maxLength": 32 },
+      "confirmPassword": { "type": "string" }
+    }
+  },
+  "Model": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "integer" },
+      "modelName": { "type": "string", "example": "gpt-4o" },
+      "modelKey": { "type": "string", "example": "gpt-4o" },
+      "type": { "$ref": "#/components/schemas/ModelTypeEnum" },
+      "providerId": { "type": "integer" },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "createdAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "Provider": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "integer" },
+      "name": { "type": "string", "example": "OpenAI" },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "baseUrl": { "type": ["string", "null"] },
+      "visionModel": { "type": ["string", "null"] },
+      "maxHourlyTokens": { "type": ["integer", "null"] },
+      "maxDailyTokens": { "type": ["integer", "null"] },
+      "maxMonthlyTokens": { "type": ["integer", "null"] },
+      "models": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/Model" }
+      },
+      "createdAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "UpdateProviderRequest": {
+    "type": "object",
+    "properties": {
+      "token": { "type": "string", "description": "Provider API key (encrypted before storage)" },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "maxHourlyTokens": { "type": ["integer", "null"], "minimum": 4096 },
+      "maxDailyTokens": { "type": ["integer", "null"], "minimum": 4096 },
+      "maxMonthlyTokens": { "type": ["integer", "null"], "minimum": 4096 }
+    }
+  },
+  "UpdateModelStatusRequest": {
+    "type": "object",
+    "required": ["status"],
+    "properties": {
+      "status": { "$ref": "#/components/schemas/StatusEnum" }
+    }
+  },
+  "Tool": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "integer" },
+      "name": { "type": "string", "example": "Job Search" },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "createdAt": { "type": "string", "format": "date-time" },
+      "updatedAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "CreateToolRequest": {
+    "type": "object",
+    "required": ["name"],
+    "properties": {
+      "name": { "type": "string", "minLength": 1, "maxLength": 120, "example": "Resume Reviewer" },
+      "status": { "$ref": "#/components/schemas/StatusEnum", "default": "ACTIVE" }
+    }
+  },
+  "UpdateToolRequest": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+      "status": { "$ref": "#/components/schemas/StatusEnum" }
+    }
+  },
+  "ToggleToolStatusRequest": {
+    "type": "object",
+    "required": ["status"],
+    "properties": {
+      "status": { "$ref": "#/components/schemas/StatusEnum" }
+    }
+  },
+  "AgentField": {
+    "type": "object",
+    "required": ["key", "label", "type"],
+    "properties": {
+      "id": { "type": "integer" },
+      "key": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_]+$",
+        "maxLength": 150,
+        "example": "resume_file"
+      },
+      "label": { "type": "string", "maxLength": 150, "example": "Upload Resume" },
+      "type": { "$ref": "#/components/schemas/AgentFieldTypeEnum" },
+      "isRequired": { "type": "boolean", "default": false },
+      "maxFile": { "type": "integer", "minimum": 1, "default": 1 },
+      "selectOptions": {
+        "oneOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+      },
+      "sortOrder": { "type": "integer", "default": 0 }
+    }
+  },
+  "Agent": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "integer" },
+      "name": { "type": "string" },
+      "thumbnailImage": { "type": ["string", "null"] },
+      "description": { "type": ["string", "null"] },
+      "toolId": { "type": "integer" },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "temperature": { "type": "number", "minimum": 0.1, "maximum": 1.0 },
+      "maxTokens": { "type": "integer", "minimum": 4096, "maximum": 32768 },
+      "inputFields": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/AgentField" }
+      },
+      "createdAt": { "type": "string", "format": "date-time" },
+      "updatedAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "CreateAgentMultipartRequest": {
+    "type": "object",
+    "required": ["name", "systemPrompt", "toolId", "inputFields"],
+    "properties": {
+      "thumbnail": {
+        "type": "string",
+        "format": "binary",
+        "description": "Optional agent thumbnail image"
+      },
+      "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+      "description": { "type": ["string", "null"], "maxLength": 2000 },
+      "systemPrompt": { "type": "string", "minLength": 1 },
+      "toolId": { "type": "integer", "minimum": 1 },
+      "status": { "$ref": "#/components/schemas/StatusEnum", "default": "ACTIVE" },
+      "temperature": { "type": "number", "minimum": 0.1, "maximum": 1.0, "default": 0.7 },
+      "maxTokens": { "type": "integer", "minimum": 4096, "maximum": 32768, "default": 4096 },
+      "inputFields": {
+        "type": "string",
+        "description": "JSON-serialized array of 1 to 5 AgentField objects",
+        "example": "[{\"key\":\"topic\",\"label\":\"Topic\",\"type\":\"SMALL_TEXT\",\"isRequired\":true}]"
+      }
+    }
+  },
+  "UpdateAgentMultipartRequest": {
+    "type": "object",
+    "properties": {
+      "thumbnail": {
+        "type": "string",
+        "format": "binary",
+        "description": "Optional replacement thumbnail image"
+      },
+      "removeThumbnail": {
+        "type": ["boolean", "string"],
+        "description": "Set true to clear existing thumbnail"
+      },
+      "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+      "description": { "type": ["string", "null"], "maxLength": 2000 },
+      "systemPrompt": { "type": "string", "minLength": 1 },
+      "toolId": { "type": "integer", "minimum": 1 },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "temperature": { "type": "number", "minimum": 0.1, "maximum": 1.0 },
+      "maxTokens": { "type": "integer", "minimum": 4096, "maximum": 32768 },
+      "inputFields": {
+        "type": "string",
+        "description": "JSON-serialized array of 1 to 5 AgentField objects"
+      }
+    }
+  },
+  "CreateConversationRequest": {
+    "type": "object",
+    "required": ["modelId", "prompt"],
+    "properties": {
+      "modelId": { "type": "integer", "example": 1 },
+      "prompt": {
+        "type": "string",
+        "minLength": 1,
+        "example": "Explain microservices architecture"
+      },
+      "name": { "type": "string", "example": "Microservices Discussion" },
+      "agentId": { "type": "integer", "minimum": 1 },
+      "agentSubmittedDetails": {
+        "type": "object",
+        "additionalProperties": {}
+      }
+    }
+  },
+  "GenerateStreamMultipartRequest": {
+    "type": "object",
+    "required": ["prompt", "modelId", "conversationId"],
+    "properties": {
+      "files": {
+        "type": "array",
+        "items": { "type": "string", "format": "binary" },
+        "description": "Optional attachment file (max 5MB)"
+      },
+      "prompt": { "type": "string", "minLength": 1 },
+      "modelId": { "type": "integer" },
+      "conversationId": { "type": "string", "format": "uuid" },
+      "id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "Existing message ID when editing/branching a turn"
+      },
+      "timezone": { "type": "string", "example": "Asia/Kolkata" },
+      "locale": { "type": "string", "example": "en-US" },
+      "attachmentIds": {
+        "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+      }
+    }
+  },
+  "RetryStreamRequest": {
+    "type": "object",
+    "required": ["conversationId", "id"],
+    "properties": {
+      "conversationId": { "type": "string", "format": "uuid" },
+      "id": { "type": "string", "format": "uuid", "description": "Message ID to retry from" },
+      "timezone": { "type": "string" },
+      "locale": { "type": "string" }
+    }
+  },
+  "StopStreamRequest": {
+    "type": "object",
+    "required": ["conversationId"],
+    "properties": {
+      "conversationId": { "type": "string", "format": "uuid" }
+    }
+  },
+  "UpdateConversationRequest": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string", "minLength": 1, "maxLength": 30 }
+    }
+  },
+  "PinConversationRequest": {
+    "type": "object",
+    "properties": {
+      "isPinned": { "type": "boolean" }
+    }
+  },
+  "ConversationShareRequest": {
+    "type": "object",
+    "required": ["id", "type"],
+    "properties": {
+      "id": { "type": "string", "format": "uuid", "description": "Conversation ID" },
+      "type": { "$ref": "#/components/schemas/ConversationShareTypeEnum" },
+      "userMails": {
+        "type": "array",
+        "items": { "type": "string", "format": "email" },
+        "description": "Required when type is SPECIFIC_USER"
+      }
+    }
+  },
+  "MessageFeedbackRequest": {
+    "type": "object",
+    "required": ["feedback"],
+    "properties": {
+      "feedback": {
+        "oneOf": [{ "$ref": "#/components/schemas/FeedbackTypeEnum" }, { "type": "null" }]
+      }
+    }
+  },
+  "Conversation": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "name": { "type": "string" },
+      "userId": { "type": "string", "format": "uuid" },
+      "agentId": { "type": ["integer", "null"] },
+      "isPinned": { "type": "boolean" },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "createdAt": { "type": "string", "format": "date-time" },
+      "updatedAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "ConversationMessage": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "conversationId": { "type": "string", "format": "uuid" },
+      "parentId": { "type": ["string", "null"], "format": "uuid" },
+      "role": { "$ref": "#/components/schemas/AiRoleEnum" },
+      "message": { "type": "string" },
+      "modelId": { "type": "integer" },
+      "providerId": { "type": "integer" },
+      "isError": { "type": "boolean" },
+      "feedback": {
+        "oneOf": [{ "$ref": "#/components/schemas/FeedbackTypeEnum" }, { "type": "null" }]
+      },
+      "createdAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "PublicConfigData": {
+    "type": "object",
+    "properties": {
+      "appName": { "type": "string", "example": "MKK Agent" },
+      "upload": {
+        "type": "object"
+      },
+      "agent": {
+        "type": "object"
+      },
+      "ai": {
+        "type": "object"
+      }
+    }
+  },
+  "UserListItem": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "email": { "type": "string", "format": "email" },
+      "firstName": { "type": "string" },
+      "lastName": { "type": ["string", "null"] },
+      "status": { "$ref": "#/components/schemas/StatusEnum" },
+      "createdAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "PaginatedUsersData": {
+    "type": "object",
+    "properties": {
+      "data": { "type": "array", "items": { "$ref": "#/components/schemas/UserListItem" } },
+      "total": { "type": "integer", "example": 25 },
+      "pageSize": { "type": "integer", "example": 10 },
+      "page": { "type": "integer", "example": 0 }
+    }
+  },
+  "UpdatedUserData": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "email": { "type": "string", "format": "email" },
+      "role": { "$ref": "#/components/schemas/UserRoleEnum" },
+      "firstName": { "type": "string" },
+      "lastName": { "type": ["string", "null"] },
+      "createdAt": { "type": "string", "format": "date-time" }
+    }
+  },
+  "ProviderLimitItem": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "integer" },
+      "name": { "type": "string", "example": "OpenAI" },
+      "maxHourlyTokens": { "type": ["integer", "null"] },
+      "usedHourlyTokens": { "type": "integer", "example": 1200 },
+      "maxDailyTokens": { "type": ["integer", "null"] },
+      "dailyTokensUsed": { "type": "integer", "example": 4500 },
+      "maxMonthlyTokens": { "type": ["integer", "null"] },
+      "monthlyTokensUsed": { "type": "integer", "example": 18000 }
+    }
+  },
+  "ChartPoint": {
+    "type": "object",
+    "properties": {
+      "label": { "type": "string", "example": "NOV 29" },
+      "value": { "type": "integer", "example": 15400 }
+    }
+  },
+  "ProviderUsageData": {
+    "type": "object",
+    "properties": {
+      "active": { "type": "integer", "example": 12 },
+      "inactive": { "type": "integer", "example": 3 }
+    }
+  },
+  "ModelUsageItem": {
+    "type": "object",
+    "properties": {
+      "label": { "type": "string", "example": "gpt-4o" },
+      "value": { "type": "integer", "example": 42 },
+      "provider": { "type": "string", "example": "OpenAI" }
+    }
+  },
+  "DashboardStatsData": {
+    "type": "object",
+    "properties": {
+      "totalUsers": { "type": "integer", "example": 50 },
+      "activeUsers": { "type": "integer", "example": 45 },
+      "totalConversations": { "type": "integer", "example": 320 },
+      "totalTokens": { "type": "integer", "example": 1250000 },
+      "promptTokens": { "type": "integer", "example": 450000 },
+      "outputTokens": { "type": "integer", "example": 800000 },
+      "activeTools": { "type": "integer", "example": 3 },
+      "totalTools": { "type": "integer", "example": 4 },
+      "activeAgents": { "type": "integer", "example": 6 },
+      "totalAgents": { "type": "integer", "example": 8 }
+    }
+  },
+  "AgentFieldTypeConfig": {
+    "type": "object",
+    "properties": {
+      "value": { "$ref": "#/components/schemas/AgentFieldTypeEnum" },
+      "label": { "type": "string", "example": "Small Text" },
+      "desc": { "type": "string", "example": "Single-line text input" },
+      "isFileType": { "type": "boolean" },
+      "allowedExtensions": { "type": "array", "items": { "type": "string" } }
+    }
+  },
+  "StreamStartData": {
+    "type": "object",
+    "properties": {
+      "conversationId": { "type": "string", "format": "uuid" },
+      "isStreaming": { "type": "boolean", "example": true },
+      "messageId": { "type": "string", "format": "uuid" }
+    }
+  },
+  "StreamStatusData": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": ["idle", "streaming", "done", "end", "stopped", "error"],
+        "example": "streaming"
+      },
+      "isStreaming": { "type": "boolean", "example": true }
+    }
+  },
+  "StopStreamData": {
+    "type": "object",
+    "properties": {
+      "stopped": { "type": "boolean", "example": true }
+    }
+  },
+  "ConversationListItem": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "name": { "type": "string" },
+      "isPinned": { "type": "boolean" }
+    }
+  },
+  "PaginatedConversationsData": {
+    "type": "object",
+    "properties": {
+      "data": { "type": "array", "items": { "$ref": "#/components/schemas/ConversationListItem" } },
+      "pageSize": { "type": "integer", "example": 10 },
+      "nextToken": { "type": "string", "format": "uuid" }
+    }
+  },
+  "AttachmentItem": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "originalName": { "type": "string" },
+      "mimeType": { "type": "string" },
+      "size": { "type": "integer" }
+    }
+  },
+  "ConversationMessageItem": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "message": { "type": "string" },
+      "role": { "$ref": "#/components/schemas/AiRoleEnum" },
+      "modelId": { "type": "integer" },
+      "isError": { "type": "boolean" },
+      "feedback": {
+        "oneOf": [{ "$ref": "#/components/schemas/FeedbackTypeEnum" }, { "type": "null" }]
+      },
+      "attachments": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/AttachmentItem" }
+      }
+    }
+  },
+  "PaginatedMessagesData": {
+    "type": "object",
+    "properties": {
+      "data": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/ConversationMessageItem" }
+      },
+      "pageSize": { "type": "integer", "example": 10 },
+      "nextToken": { "type": "string", "format": "uuid" }
+    }
+  },
+  "ShareOptionItem": {
+    "type": "object",
+    "properties": {
+      "value": { "$ref": "#/components/schemas/ConversationShareTypeEnum" },
+      "label": { "type": "string", "example": "Public" }
+    }
+  },
+  "ShareConversationData": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "format": "uuid" }
+    }
+  }
+}

@@ -141,19 +141,17 @@ export const retryChatSchema = z
     },
   );
 
-export const updateConversationSchema = z
-  .object({
-    name: z
-      .string()
-      .min(1, "Conversation name cannot be empty")
-      .max(30, "Conversation name cannot exceed 30 characters")
-      .transform((v) => v.trim())
-      .optional(),
-    isPinned: z.boolean().optional(),
-  })
-  .refine((data) => Object.values(data).some((val) => val !== undefined && val !== null), {
-    message: "At least one field must be provided for update",
-  });
+export const updateConversationSchema = z.object({
+  name: z
+    .string()
+    .min(1, "Conversation name cannot be empty")
+    .max(30, "Conversation name cannot exceed 30 characters")
+    .transform((v) => v.trim()),
+});
+
+export const pinConversationSchema = z.object({
+  isPinned: z.boolean(),
+});
 
 export const conversationShareSchema = z
   .object({
@@ -196,6 +194,7 @@ export type createConversationInput = z.infer<typeof createConversationSchema>;
 export type chatInput = z.infer<typeof chatSchema>;
 export type retryChatInput = z.infer<typeof retryChatSchema>;
 export type updateConversationInput = z.infer<typeof updateConversationSchema>;
+export type pinConversationInput = z.infer<typeof pinConversationSchema>;
 export type conversationShareInput = z.infer<typeof conversationShareSchema>;
 export type messageFeedbackInput = z.infer<typeof messageFeedbackSchema>;
 export type stopStreamInput = z.infer<typeof stopStreamSchema>;

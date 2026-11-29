@@ -1,0 +1,80 @@
+{
+  "BadRequest": {
+    "description": "Validation error or invalid request parameters",
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+        },
+        "example": {
+          "success": false,
+          "code": 400,
+          "message": "Validation failed",
+          "errors": {
+            "email": "Invalid email"
+          }
+        }
+      }
+    }
+  },
+  "Unauthorized": {
+    "description": "Missing, expired, or invalid JWT access token",
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+        },
+        "example": {
+          "success": false,
+          "code": 401,
+          "message": "Unauthorized"
+        }
+      }
+    }
+  },
+  "Forbidden": {
+    "description": "Authenticated user lacks required Admin role or resource ownership",
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+        },
+        "example": {
+          "success": false,
+          "code": 403,
+          "message": "Forbidden: Admin access required"
+        }
+      }
+    }
+  },
+  "NotFound": {
+    "description": "Requested resource was not found",
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+        },
+        "example": {
+          "success": false,
+          "code": 404,
+          "message": "Resource not found"
+        }
+      }
+    }
+  },
+  "TooManyRequests": {
+    "description": "Rate limit exceeded (default 60 requests per minute)",
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+        },
+        "example": {
+          "success": false,
+          "code": 429,
+          "message": "Too Many Requests"
+        }
+      }
+    }
+  }
+}

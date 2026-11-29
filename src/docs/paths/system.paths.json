@@ -1,0 +1,86 @@
+{
+  "/health": {
+    "get": {
+      "tags": ["System"],
+      "summary": "Health check",
+      "description": "Verifies PostgreSQL and Redis connectivity.",
+      "responses": {
+        "200": {
+          "description": "Service is healthy",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "ok" }
+                }
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Database or Redis unavailable",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "error" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/test": {
+    "get": {
+      "tags": ["System"],
+      "summary": "API smoke test",
+      "description": "Lightweight liveness endpoint under `/api`.",
+      "responses": {
+        "200": {
+          "description": "API router is reachable",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "success": { "type": "boolean", "example": true }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/config": {
+    "get": {
+      "tags": ["System"],
+      "summary": "Get public configuration",
+      "description": "Returns public upload limits, allowed MIME types/extensions, agent field configs, and AI defaults.",
+      "responses": {
+        "200": {
+          "description": "Configuration retrieved successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/PublicConfigData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

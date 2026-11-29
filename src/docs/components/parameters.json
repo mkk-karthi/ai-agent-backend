@@ -1,0 +1,101 @@
+{
+  "UuidPathId": {
+    "name": "id",
+    "in": "path",
+    "required": true,
+    "schema": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "description": "Resource UUID identifier"
+  },
+  "IntPathId": {
+    "name": "id",
+    "in": "path",
+    "required": true,
+    "schema": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "description": "Positive integer resource identifier"
+  },
+  "PaginationPageQuery": {
+    "name": "page",
+    "in": "query",
+    "required": false,
+    "schema": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "description": "Zero-based page index"
+  },
+  "PaginationPageSizeQuery": {
+    "name": "pageSize",
+    "in": "query",
+    "required": false,
+    "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 10
+    },
+    "description": "Number of items per page"
+  },
+  "PaginationNextTokenQuery": {
+    "name": "nextToken",
+    "in": "query",
+    "required": false,
+    "schema": {
+      "type": "string",
+      "default": ""
+    },
+    "description": "Cursor token for keyset pagination"
+  },
+  "PaginationSearchQuery": {
+    "name": "search",
+    "in": "query",
+    "required": false,
+    "schema": {
+      "type": "string"
+    },
+    "description": "Optional search filter"
+  },
+  "CaptchaHeader": {
+    "name": "x-captcha-token",
+    "in": "header",
+    "required": false,
+    "schema": {
+      "type": "string"
+    },
+    "description": "Google reCAPTCHA v3 token (alternative to body.captchaToken)"
+  },
+  "TimezoneHeader": {
+    "name": "x-timezone",
+    "in": "header",
+    "required": false,
+    "schema": {
+      "type": "string",
+      "example": "Asia/Kolkata"
+    },
+    "description": "IANA timezone identifier for prompt grounding"
+  },
+  "LocaleHeader": {
+    "name": "x-locale",
+    "in": "header",
+    "required": false,
+    "schema": {
+      "type": "string",
+      "example": "en-US"
+    },
+    "description": "Client locale identifier"
+  },
+  "QueryAuthToken": {
+    "name": "token",
+    "in": "query",
+    "required": false,
+    "schema": {
+      "type": "string"
+    },
+    "description": "Optional JWT access token for EventSource or direct file links"
+  }
+}

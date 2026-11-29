@@ -11,6 +11,7 @@ import { RedisStore, type RedisReply } from "rate-limit-redis";
 import { prisma } from "./config/prisma";
 import { redisClient } from "./config/redis";
 import { appConfig } from "./config/app.config";
+import { setupSwagger } from "./docs";
 
 const app = express();
 
@@ -43,6 +44,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use(cookieParser());
+
+setupSwagger(app);
 
 app.use(
   rateLimit({

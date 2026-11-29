@@ -1,0 +1,88 @@
+{
+  "/api/shared/conversation/{id}": {
+    "get": {
+      "tags": ["Shared"],
+      "summary": "Get a shared conversation",
+      "description": "Accessible publicly for PUBLIC shares, or with BearerAuth for SPECIFIC_USER shares.",
+      "parameters": [{ "$ref": "#/components/parameters/UuidPathId" }],
+      "responses": {
+        "200": {
+          "description": "Shared conversation fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/Conversation" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "404": { "$ref": "#/components/responses/NotFound" }
+      }
+    }
+  },
+  "/api/shared/conversation/messages/{id}": {
+    "get": {
+      "tags": ["Shared"],
+      "summary": "Get paginated messages of a shared conversation",
+      "parameters": [
+        { "$ref": "#/components/parameters/UuidPathId" },
+        { "$ref": "#/components/parameters/PaginationPageQuery" },
+        { "$ref": "#/components/parameters/PaginationPageSizeQuery" },
+        { "$ref": "#/components/parameters/PaginationNextTokenQuery" }
+      ],
+      "responses": {
+        "200": {
+          "description": "Shared conversation messages fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/PaginatedMessagesData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/shared/attachment/{id}": {
+    "get": {
+      "tags": ["Shared"],
+      "summary": "View or download an attachment from a shared conversation",
+      "parameters": [
+        { "$ref": "#/components/parameters/UuidPathId" },
+        {
+          "name": "download",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "string", "enum": ["true", "1", "false", "0"] }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Binary file stream",
+          "content": {
+            "application/octet-stream": {
+              "schema": { "type": "string", "format": "binary" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

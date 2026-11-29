@@ -1,0 +1,622 @@
+{
+  "/api/conversation/create": {
+    "post": {
+      "tags": ["Conversations"],
+      "summary": "Create a new conversation",
+      "security": [{ "BearerAuth": [] }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/CreateConversationRequest" }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Conversation created",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/Conversation" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/generate-stream": {
+    "post": {
+      "tags": ["Conversations"],
+      "summary": "Start or edit a chat turn and trigger background AI stream",
+      "description": "Parses uploaded files, validates model/quotas, persists the USER message, initializes Redis stream state, and triggers background AI generation.",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        { "$ref": "#/components/parameters/TimezoneHeader" },
+        { "$ref": "#/components/parameters/LocaleHeader" }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "multipart/form-data": {
+            "schema": { "$ref": "#/components/schemas/GenerateStreamMultipartRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Stream generation started",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "conversationId": { "type": "string", "format": "uuid" },
+                          "isStreaming": { "type": "boolean", "example": true },
+                          "messageId": { "type": "string", "format": "uuid" }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/retry-stream": {
+    "post": {
+      "tags": ["Conversations"],
+      "summary": "Retry AI generation from an existing message",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        { "$ref": "#/components/parameters/TimezoneHeader" },
+        { "$ref": "#/components/parameters/LocaleHeader" }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/RetryStreamRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Retry stream generation started",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/StreamStartData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/stop-stream": {
+    "post": {
+      "tags": ["Conversations"],
+      "summary": "Stop an active AI stream",
+      "security": [{ "BearerAuth": [] }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/StopStreamRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Stream stopped successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/StopStreamData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/active-streams": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "List active streaming conversation IDs for current user",
+      "security": [{ "BearerAuth": [] }],
+      "responses": {
+        "200": {
+          "description": "Active streams fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "activeConversationIds": {
+                            "type": "array",
+                            "items": { "type": "string", "format": "uuid" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/stream/{id}": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "Subscribe to live SSE stream for a conversation",
+      "description": "Server-Sent Events (`text/event-stream`) endpoint. Replays buffered chunks and streams live `stream`, `ping`, `end`, `stopped`, and `error` JSON frames.",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        { "$ref": "#/components/parameters/UuidPathId" },
+        { "$ref": "#/components/parameters/QueryAuthToken" }
+      ],
+      "responses": {
+        "200": {
+          "description": "SSE event stream",
+          "content": {
+            "text/event-stream": {
+              "schema": {
+                "type": "string",
+                "example": "data: {\"type\":\"stream\",\"text\":\"Hello\"}\n\n"
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/stream/{id}/status": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "Get stream status for a conversation",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/UuidPathId" }],
+      "responses": {
+        "200": {
+          "description": "Stream status fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/StreamStatusData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/message/{id}/feedback": {
+    "patch": {
+      "tags": ["Conversations"],
+      "summary": "Submit or clear message feedback",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/UuidPathId" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/MessageFeedbackRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Feedback updated successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/ConversationMessage" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/attachment/{id}": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "View or download a message attachment",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        { "$ref": "#/components/parameters/UuidPathId" },
+        {
+          "name": "download",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "string", "enum": ["true", "1", "false", "0"] },
+          "description": "Pass `true` or `1` to force `Content-Disposition: attachment`"
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Binary file stream",
+          "content": {
+            "application/octet-stream": {
+              "schema": { "type": "string", "format": "binary" }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "404": { "$ref": "#/components/responses/NotFound" }
+      }
+    }
+  },
+  "/api/conversation": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "List user conversations",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        { "$ref": "#/components/parameters/PaginationPageQuery" },
+        { "$ref": "#/components/parameters/PaginationPageSizeQuery" },
+        { "$ref": "#/components/parameters/PaginationNextTokenQuery" },
+        { "$ref": "#/components/parameters/PaginationSearchQuery" }
+      ],
+      "responses": {
+        "200": {
+          "description": "Conversations fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/PaginatedConversationsData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/pin": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "List pinned conversations",
+      "security": [{ "BearerAuth": [] }],
+      "responses": {
+        "200": {
+          "description": "Pinned conversations fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/ConversationListItem" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/pin/{id}": {
+    "put": {
+      "tags": ["Conversations"],
+      "summary": "Pin or unpin a conversation",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/UuidPathId" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/PinConversationRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Conversation pin state updated",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/NullData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/share/options": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "Get conversation sharing options",
+      "security": [{ "BearerAuth": [] }],
+      "responses": {
+        "200": {
+          "description": "Share options fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/ShareOptionItem" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/share": {
+    "post": {
+      "tags": ["Conversations"],
+      "summary": "Configure conversation sharing",
+      "security": [{ "BearerAuth": [] }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ConversationShareRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Conversation shared",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/ShareConversationData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/{id}": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "Get conversation details",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/UuidPathId" }],
+      "responses": {
+        "200": {
+          "description": "Conversation fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/Conversation" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "404": { "$ref": "#/components/responses/NotFound" }
+      }
+    },
+    "put": {
+      "tags": ["Conversations"],
+      "summary": "Rename a conversation",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/UuidPathId" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/UpdateConversationRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Conversation updated",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/Conversation" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    },
+    "delete": {
+      "tags": ["Conversations"],
+      "summary": "Delete a conversation",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [{ "$ref": "#/components/parameters/UuidPathId" }],
+      "responses": {
+        "200": {
+          "description": "Conversation deleted",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/NullData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/conversation/messages/{id}": {
+    "get": {
+      "tags": ["Conversations"],
+      "summary": "Get paginated messages for a conversation",
+      "security": [{ "BearerAuth": [] }],
+      "parameters": [
+        { "$ref": "#/components/parameters/UuidPathId" },
+        { "$ref": "#/components/parameters/PaginationPageQuery" },
+        { "$ref": "#/components/parameters/PaginationPageSizeQuery" },
+        { "$ref": "#/components/parameters/PaginationNextTokenQuery" }
+      ],
+      "responses": {
+        "200": {
+          "description": "Conversation messages fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/PaginatedMessagesData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  }
+}

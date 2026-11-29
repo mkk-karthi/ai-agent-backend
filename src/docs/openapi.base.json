@@ -1,0 +1,84 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MKK AI Agent Backend API",
+    "version": "1.0.0",
+    "description": "End-to-end OpenAPI 3.1 specification for the MKK AI Agent Backend (Express v5, TypeScript, Prisma, PostgreSQL, Redis).\n\n### Authentication\n- **Bearer JWT**: Pass `Authorization: Bearer <accessToken>` header (or `?token=<accessToken>` query parameter for SSE/file endpoints).\n- **Refresh Cookie**: `POST /api/auth/login` sets an `HttpOnly` `refresh-token` cookie used by `POST /api/auth/token` and `POST /api/auth/logout`.\n- **reCAPTCHA v3**: Auth endpoints (`register`, `login`, `forgot-password`, `reset-password`) accept `captchaToken` in the request body or `x-captcha-token` header when `RECAPTCHA_SECRET_KEY` is configured.",
+    "contact": {
+      "name": "MKK AI Agent Backend"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current Origin (Same-Host)"
+    },
+    {
+      "url": "http://localhost:8000",
+      "description": "Local Development Server"
+    },
+    {
+      "url": "{protocol}://{host}",
+      "description": "Configurable Environment Server",
+      "variables": {
+        "protocol": {
+          "enum": ["http", "https"],
+          "default": "https"
+        },
+        "host": {
+          "default": "api.example.com"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "System",
+      "description": "Health check, smoke test, and public runtime configuration"
+    },
+    {
+      "name": "Auth",
+      "description": "Registration, login, JWT refresh, email verification, password reset, and OAuth2 (Google/GitHub)"
+    },
+    {
+      "name": "Users",
+      "description": "Authenticated user profile, password management, and admin user administration"
+    },
+    {
+      "name": "Providers & Analytics",
+      "description": "AI providers, models, rolling token quotas, model sync, and admin usage analytics"
+    },
+    {
+      "name": "Tools",
+      "description": "AI tool categories management"
+    },
+    {
+      "name": "Agents",
+      "description": "Dynamic AI agents with custom input fields and thumbnail uploads"
+    },
+    {
+      "name": "Conversations",
+      "description": "Chat threads, SSE streaming, retries, message feedback, pinning, sharing, and attachments"
+    },
+    {
+      "name": "Shared",
+      "description": "Access shared conversations, messages, and attachments"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "JWT access token passed via `Authorization: Bearer <token>` header"
+      },
+      "RefreshCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "refresh-token",
+        "description": "HttpOnly refresh token cookie set on login and OAuth callback"
+      }
+    }
+  }
+}

@@ -127,7 +127,7 @@ export const createAgentSchema = z.object({
   maxTokens: z.coerce
     .number()
     .int()
-    .min(1, "Max tokens must be at least 1")
+    .min(appConfig.ai.defaultMaxTokens, "Max tokens must be at least 1")
     .max(32768)
     .default(appConfig.ai.defaultMaxTokens)
     .optional(),
@@ -154,12 +154,7 @@ export const updateAgentSchema = z.object({
     .min(0.1, "Temperature must be between 0.1 and 1.0")
     .max(1.0, "Temperature must be between 0.1 and 1.0")
     .optional(),
-  maxTokens: z.coerce
-    .number()
-    .int()
-    .min(1, "Max tokens must be at least 1")
-    .max(32768)
-    .optional(),
+  maxTokens: z.coerce.number().int().min(1, "Max tokens must be at least 1").max(32768).optional(),
   toolId: z.coerce.number().int().positive().optional(),
   status: z.enum(Status).optional(),
   inputFields: inputFieldsParser.optional(),

@@ -1,0 +1,320 @@
+{
+  "/api/auth/register": {
+    "post": {
+      "tags": ["Auth"],
+      "summary": "Register a new user",
+      "parameters": [{ "$ref": "#/components/parameters/CaptchaHeader" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/RegisterRequest" }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "User registered and verification email queued",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/EmptyObject" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
+      }
+    }
+  },
+  "/api/auth/login": {
+    "post": {
+      "tags": ["Auth"],
+      "summary": "Login with email and password",
+      "description": "Authenticates user credentials, sets `refresh-token` HttpOnly cookie, and returns access/refresh tokens.",
+      "parameters": [{ "$ref": "#/components/parameters/CaptchaHeader" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/LoginRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Login successful",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/LoginResponseData" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" },
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
+      }
+    }
+  },
+  "/api/auth/logout": {
+    "post": {
+      "tags": ["Auth"],
+      "summary": "Logout current session",
+      "description": "Invalidates the `refresh-token` cookie in Redis.",
+      "security": [{ "RefreshCookie": [] }],
+      "responses": {
+        "200": {
+          "description": "Logged out successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/EmptyObject" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" }
+      }
+    }
+  },
+  "/api/auth/token": {
+    "post": {
+      "tags": ["Auth"],
+      "summary": "Refresh access token",
+      "description": "Exchanges a valid `refresh-token` HttpOnly cookie for a new JWT access token.",
+      "security": [{ "RefreshCookie": [] }],
+      "responses": {
+        "200": {
+          "description": "New access token generated",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "token": { "type": "string" }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/auth/user": {
+    "get": {
+      "tags": ["Auth"],
+      "summary": "Get authenticated user profile",
+      "security": [{ "BearerAuth": [] }],
+      "responses": {
+        "200": {
+          "description": "Authenticated user fetched",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/User" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "401": { "$ref": "#/components/responses/Unauthorized" }
+      }
+    }
+  },
+  "/api/auth/verify-mail/{token}": {
+    "post": {
+      "tags": ["Auth"],
+      "summary": "Verify email address",
+      "parameters": [
+        {
+          "name": "token",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string" },
+          "description": "Email verification token"
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Email verified successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/EmptyObject" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" }
+      }
+    }
+  },
+  "/api/auth/forgot-password": {
+    "post": {
+      "tags": ["Auth"],
+      "summary": "Request password reset OTP",
+      "parameters": [{ "$ref": "#/components/parameters/CaptchaHeader" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ForgotPasswordRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "OTP sent to email",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/EmptyObject" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
+      }
+    }
+  },
+  "/api/auth/reset-password": {
+    "post": {
+      "tags": ["Auth"],
+      "summary": "Reset password using 6-digit OTP",
+      "parameters": [{ "$ref": "#/components/parameters/CaptchaHeader" }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ResetPasswordRequest" }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Password updated successfully",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/ApiResponse" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": { "$ref": "#/components/schemas/EmptyObject" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "400": { "$ref": "#/components/responses/BadRequest" },
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
+      }
+    }
+  },
+  "/api/auth/{provider}": {
+    "get": {
+      "tags": ["Auth"],
+      "summary": "Initiate OAuth2 login",
+      "description": "Redirects user to Google or GitHub OAuth2 consent screen.",
+      "parameters": [
+        {
+          "name": "provider",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "enum": ["google", "github"] }
+        }
+      ],
+      "responses": {
+        "302": {
+          "description": "Redirect to OAuth provider or frontend error URL"
+        }
+      }
+    }
+  },
+  "/api/auth/{provider}/callback": {
+    "get": {
+      "tags": ["Auth"],
+      "summary": "OAuth2 provider callback",
+      "description": "Handles OAuth2 callback, sets `refresh-token` cookie, and redirects to frontend with access token.",
+      "parameters": [
+        {
+          "name": "provider",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "enum": ["google", "github"] }
+        }
+      ],
+      "responses": {
+        "302": {
+          "description": "Redirect to frontend OAuth callback or login error page"
+        }
+      }
+    }
+  }
+}
